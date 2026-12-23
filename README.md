@@ -1,0 +1,80 @@
+# LinguaLocal Desktop
+
+A private translation and reply assistant for Windows 11. Everything runs on your own PC
+through [Ollama](https://ollama.com) and the Qwen3 4B and 8B models. Your messages
+never leave the computer.
+
+It is built for one everyday job: understanding messages in Spanish, English or Catalan
+and answering them well, starting from Romanian.
+
+- **Translate**: translate or rewrite text in Spanish (Spain), English (UK/US), Catalan,
+  Romanian, or the same language, in one of 11 tones (Natural, Polite, Formal, Professional…).
+- **Incoming & reply**: paste a received message, read it in Romanian, write what you want
+  to say in Romanian, and get a ready-to-send reply in the sender's language. You can also
+  check the reply by translating it back into Romanian.
+- **Checks before display**: every result passes deterministic checks for language,
+  weekdays, deadlines, numbers, currencies, links and e-mail addresses. A doubtful result is
+  retried once. If it is still doubtful, it is shown with a **VERIFY** warning and is never
+  copied automatically.
+- **Saved texts**: favorites, plus an optional history of the last 20 results.
+
+> Small language models make mistakes. The checks catch common ones (a changed amount, a
+> wrong weekday, a lost link) but not every change of meaning. Read results before sending.
+
+## Requirements
+
+| | |
+|---|---|
+| OS | Windows 11 x64 |
+| Memory | 8 GB RAM minimum for Qwen3 4B, 16 GB recommended for Qwen3 8B |
+| Disk | About 25 GB free on C: for a new installation (Python, Ollama and both models) |
+| Network | Needed only during setup (Python package index, Ollama registry, WinGet) |
+| GPU | Optional. Without one, everything runs on the CPU (see [Performance](docs/USER_GUIDE.md#performance)) |
+
+## Install
+
+1. Download the latest `LinguaLocal-Desktop-<version>.zip` from
+   [Releases](https://github.com/emil01001101/LinguaLocal-Desktop/releases), or clone this
+   repository.
+2. Extract it into a new local folder and close any older LinguaLocal window.
+3. Run `Install.cmd` as your normal user (not as administrator).
+
+Setup installs Python 3.12 and Ollama with WinGet if they are missing, creates a private
+Python environment, downloads both Qwen3 models if needed, tests each model on six fixed
+translations, and creates a **LinguaLocal** shortcut on the Desktop and in the Start menu.
+Rerun `Install.cmd` at any time to repair the installation.
+
+The installation is not digitally signed. Review the files before running them.
+
+## Use
+
+Open **LinguaLocal** from the Desktop or Start menu.
+
+| Shortcut | Action |
+|---|---|
+| Ctrl+Enter | Translate / Draft reply on the current tab |
+| Esc | Stop the current generation |
+| Alt+Shift+S / E / C / R | Translate into Spanish / British English / Catalan / Romanian |
+| Ctrl+Alt+Space | Open the window from anywhere (optional, enable in Preferences) |
+
+See the [User guide](docs/USER_GUIDE.md) for each screen, the model routing, preferences,
+diagnostics, troubleshooting and uninstallation.
+
+## Privacy
+
+- Translation runs only on `127.0.0.1:11434`. The app makes no other network requests.
+- No clipboard monitoring: text is copied and pasted only when you click.
+- History is off by default. Settings and saved texts are stored **unencrypted** in
+  `%LOCALAPPDATA%\LinguaLocal4`.
+- Repeated identical requests are answered from an in-memory cache that is never written to disk.
+
+## Documentation
+
+- [User guide](docs/USER_GUIDE.md)
+- [Architecture](docs/ARCHITECTURE.md): how requests, model handling and checks work
+- [Development](docs/DEVELOPMENT.md): running the tests and building a release
+- [Changelog](CHANGELOG.md)
+
+## License
+
+No license has been chosen yet. Until one is added, all rights are reserved by the author.

@@ -1,0 +1,399 @@
+import sys,json,sqlite3,threading,time
+from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QComboBox,QPlainTextEdit,QTabWidget,QCheckBox,QListWidget,QSystemTrayIcon,QStyle,QMenu,QMessageBox)
+from PySide6.QtGui import QKeySequence,QShortcut,QTextCursor,QIcon,QPixmap,QPainter,QColor,QFont
+from PySide6.QtCore import Qt,Signal,QTimer,QEvent
+import llengine as E
+LANG=['Spanish (Spain)','English (UK)','English (US)','Catalan (Catalonia)','Romanian','Same language']
+TONES=['Natural','Polite','Rephrase','Professional','Formal','Friendly / WhatsApp','Direct','Diplomatic','Firm but polite','Empathetic','Preserve original']
+
+def box(parent,vertical=False):
+    lay=QVBoxLayout() if vertical else QHBoxLayout()
+    lay.setSpacing(9);parent.addLayout(lay);return lay
+def button(parent,name,fn,primary=False):
+    b=QPushButton(name);b.clicked.connect(lambda:fn())
+    if primary:b.setObjectName('primary')
+    parent.addWidget(b);return b
+def select(parent,items):
+    c=QComboBox();c.addItems(items);parent.addWidget(c);return c
+def field(parent,label,hint='',weight=1):
+    parent.addWidget(QLabel(label))
+    t=QPlainTextEdit();t.setPlaceholderText(hint);t.setAccessibleName(label);t.setMinimumHeight(60);parent.addWidget(t,weight);return t
+def open_library(path):
+    """Open saved texts. A damaged file is set aside (not deleted) instead of blocking startup."""
+    for attempt in range(2):
+        db=sqlite3.connect(path)
+        try:
+            db.execute('CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY,star INTEGER,body TEXT)')
+            db.execute('SELECT id,star,body FROM notes').fetchall()
+            return db,attempt>0
+        except sqlite3.DatabaseError as err:
+            db.close()
+            # Locked or busy databases are healthy: never move those.
+            if attempt or isinstance(err,sqlite3.OperationalError):raise
+            path.replace(path.with_name(path.name+'.damaged-'+time.strftime('%Y%m%d-%H%M%S')))
+def icon():
+    pic=QPixmap(64,64);pic.fill(Qt.transparent);p=QPainter(pic);p.setRenderHint(QPainter.Antialiasing)
+    p.setBrush(QColor('#087766'));p.setPen(Qt.NoPen);p.drawRoundedRect(0,0,64,64,15,15);p.setPen(Qt.white);p.setFont(QFont('Segoe UI',26,QFont.Bold));p.drawText(pic.rect(),Qt.AlignCenter,'L');p.end();return QIcon(pic)
+class Window(QMainWindow):
+    update_ui=Signal(int,str,str)
+    finished_exit=Signal(str)
+    def __init__(self,managed=True):
+        super().__init__();self.setWindowTitle('LinguaLocal Desktop 5.0');self.resize(1080,745);self.setWindowIcon(icon())
+        self.managed=managed;self.exiting=False;self.stopping=False;self.finished_exit.connect(self.finish_exit)
+        E.ROOT.mkdir(exist_ok=True,parents=True)
+        self.settings=E.ROOT/'settings.json'
+        try:self.cfg=json.loads(self.settings.read_text(encoding='utf8'))
+        except (ValueError,OSError):self.cfg={}
+        if not isinstance(self.cfg,dict):self.cfg={}
+        if not isinstance(self.cfg.get('notes',''),str):self.cfg['notes']=''
+        self.db,recovered=open_library(E.ROOT/'library.sqlite')
+        self.cancel_event=threading.Event();self.warnings=[]
+        self.warm_enabled=False;self.warm_event=threading.Event();self.warm_model=None;self.warm_swap=False;self.warm_thread=None;self.prime_event=threading.Event();self.warm_after=None
+        self.warm_timer=QTimer(self);self.warm_timer.setSingleShot(True);self.warm_timer.setInterval(700);self.warm_timer.timeout.connect(self.warm)
+        self.clock=QTimer(self);self.clock.setInterval(500);self.clock.timeout.connect(self.tick)
+        self.activity='';self.chars=0;self.started=0;self.reused=[]
+        self.job=0;self.busy=False;self.update_ui.connect(self.handle)
+        container=QWidget();self.setCentralWidget(container);root=QVBoxLayout(container);root.setContentsMargins(21,18,21,15);root.setSpacing(12)
+        top=box(root);logo=QLabel('LinguaLocal');logo.setObjectName('logo');top.addWidget(logo);top.addStretch()
+        top.addWidget(QLabel('Model'));self.model=select(top,list(E.MODELS));top.addWidget(QLabel('Tone'));self.tone=select(top,TONES)
+        pin=QCheckBox('Always on top');pin.toggled.connect(self.pin);top.addWidget(pin)
+        self.tabs=QTabWidget();root.addWidget(self.tabs,1)
+        def page(title):
+            w=QWidget();self.tabs.addTab(w,title);lay=QVBoxLayout(w);lay.setSpacing(10);lay.setContentsMargins(14,14,14,14);return lay
+        a=page('Translate');r=box(a);r.addWidget(QLabel('Translate to'));self.target=select(r,LANG);self.route=QLabel();r.addWidget(self.route);r.addStretch()
+        self.target.currentIndexChanged.connect(lambda:self.out.clear())
+        self.target.currentIndexChanged.connect(self.refresh_route)
+        self.model.currentIndexChanged.connect(self.refresh_route)
+        self.model.currentIndexChanged.connect(lambda:self.schedule_warm(True))
+        self.tone.currentIndexChanged.connect(lambda:self.schedule_warm(False))
+        self.target.currentIndexChanged.connect(lambda:self.schedule_warm(True))
+        self.refresh_route()
+        r=box(a);l=box(r,True);right=box(r,True)
+        self.src=field(l,'Original text','Paste or type a message in any supported language…')
+        self.out=field(right,'Result • editable','Your translation will appear here.')
+        r=box(a);button(r,'Paste',lambda:self.paste(self.src));button(r,'Clear',lambda:self.src.clear());r.addStretch()
+        button(r,'Save favorite',lambda:self.save(self.out));button(r,'Copy result',lambda:self.copy(self.out));self.go=button(r,'Translate',lambda:self.start('write'),True)
+        self.target.currentTextChanged.connect(lambda name:self.go.setText('Rewrite' if name=='Same language' else 'Translate'))
+        b=page('Incoming && reply');r=box(b);r.addWidget(QLabel('Original language'));self.lang=select(r,['Auto-detect','Spanish','English','Catalan']);self.cached=None;self.detect=QLabel();r.addWidget(self.detect);r.addStretch();button(r,'Paste message',lambda:self.paste(self.received));button(r,'New message',self.reset)
+        r=box(b);l=box(r,True);right=box(r,True)
+        self.received=field(l,'Incoming email or message','Paste a message in Spanish, English or Catalan.',3)
+        self.ro=field(l,'Romanian translation','',3);self.ro.setReadOnly(True)
+        self.idea=field(l,'Your reply in Romanian • optional','Write what you want to say. Leave blank for a neutral suggestion.',2)
+        self.answer=field(right,'Reply in the original language • editable','Review and edit your answer before copying.',5)
+        self.back=field(right,'Romanian check of your reply','',3);self.back.setReadOnly(True)
+        r=box(b);button(r,'Translate to Romanian',lambda:self.start('translate'));button(r,'Draft reply',lambda:self.start('reply'),True);r.addStretch()
+        button(r,'Check in Romanian',lambda:self.start('check'));button(r,'Save favorite',lambda:self.save(self.answer));button(r,'Copy reply',lambda:self.copy(self.answer))
+        h=page('Saved texts');r=box(h);self.filter=select(r,['Favorites','History']);r.addStretch();button(r,'Delete selected',self.delete)
+        self.list=QListWidget();h.addWidget(self.list,1);self.preview=field(h,'Preview');self.preview.setReadOnly(True)
+        self.list.currentRowChanged.connect(self.show_note);self.filter.currentIndexChanged.connect(self.refresh)
+        r=box(h);button(r,'Copy',lambda:self.copy(self.preview));button(r,'Open in editor',self.reuse)
+        p=page('Preferences');self.flags={}
+        for key,title in [('dark','Dark theme'),('auto','Copy completed translations and replies automatically'),('history','Keep the last 20 results on this PC'),('tray','Minimize to the system tray'),('hotkey','Global Ctrl + Alt + Space to open LinguaLocal (Windows)'),('preload','Load the model in advance (faster first result, keeps it in memory)')]:
+            w=QCheckBox(title);w.setChecked(bool(self.cfg.get(key,key=='preload')));p.addWidget(w);self.flags[key]=w
+        self.notes=field(p,'Personal dictionary & style • up to 600 characters','Example: Use usted in professional Spanish. Keep product names unchanged.')
+        self.notes.setPlainText(self.cfg.get('notes',''))
+        p.addWidget(QLabel('Favorites, preferences and enabled history are stored unencrypted on this PC. Turning off history clears it.'))
+        button(p,'Apply preferences',self.apply,True)
+        d=page('Diagnostics');r=box(d);button(r,'Test languages',lambda:self.start('quality'));button(r,'Check installation',lambda:self.start('info'));button(r,'Run performance test',lambda:self.start('bench'),True);r.addStretch()
+        self.log=field(d,'Local engine • 127.0.0.1:11434','Test both models on the same Romanian message. Models are unloaded after each test.');self.log.setReadOnly(True)
+        bottom=box(root);self.status=QLabel('Ready   •   Ctrl + Enter to generate   •   Local processing');self.status.setWordWrap(True);bottom.addWidget(self.status,1)
+        self.stop=button(bottom,'Stop',self.cancel);self.stop.setEnabled(False)
+        self.tray=QSystemTrayIcon(self.windowIcon(),self);menu=QMenu(self);menu.addAction('Open',self.restore);menu.addAction('Quit',self.close);self.tray.setContextMenu(menu)
+        self.tray.activated.connect(lambda action:self.restore() if action==QSystemTrayIcon.Trigger else None)
+        self.tone.currentIndexChanged.connect(self.out.clear);self.tone.currentIndexChanged.connect(self.answer.clear);self.src.textChanged.connect(self.out.clear);self.received.textChanged.connect(self.clear_reply);self.lang.currentIndexChanged.connect(self.clear_reply)
+        self.idea.textChanged.connect(self.answer.clear);self.answer.textChanged.connect(self.back.clear)
+        QShortcut(QKeySequence('Ctrl+Return'),self,activated=self.generate)
+        QShortcut(QKeySequence('Ctrl+Enter'),self,activated=self.generate)
+        QShortcut(QKeySequence('Escape'),self,activated=lambda:self.cancel() if self.busy else None)
+        for key,i in [('S',0),('E',1),('C',3),('R',4)]:
+            QShortcut(QKeySequence('Alt+Shift+'+key),self,activated=lambda i=i:self.quick(i))
+        self.refresh();self.theme()
+        if recovered:self.status.setText('The saved texts file was damaged. It was set aside and a new one was created.')
+        self.hot=False
+        if sys.platform=='win32':
+            from PySide6.QtCore import QAbstractNativeEventFilter
+            import ctypes,ctypes.wintypes
+            class Filter(QAbstractNativeEventFilter):
+                def nativeEventFilter(inner,typ,msg):
+                    if bytes(typ) in (b'windows_generic_MSG',b'windows_dispatcher_MSG'):
+                        ev=ctypes.wintypes.MSG.from_address(int(msg))
+                        if ev.message==0x312 and ev.wParam==0x4c34:
+                            self.restore();return True,0
+                    return False,0
+            self.listener=Filter();QApplication.instance().installNativeEventFilter(self.listener)
+            self.hotkey()
+    def closeEvent(self,event):
+        if self.exiting or not self.managed:
+            self.tray.hide()
+            self.db.close()
+            event.accept()
+            return
+        event.ignore()
+        if self.stopping:return
+        self.stopping=True
+        self.job+=1;self.cancel_event.set();self.warm_timer.stop();self.clock.stop();E.abort(self.prime_event)
+        self.tray.hide()
+        if not self.isVisible() or self.isMinimized():self.showNormal()
+        self.tabs.setEnabled(False);self.stop.setEnabled(False)
+        self.status.setText('Closing • Releasing Qwen models from memory…')
+        E.request_exit()
+        def finish():
+            try:
+                E.shutdown()
+                self.finished_exit.emit('')
+            except Exception as exc:self.finished_exit.emit(str(exc))
+        threading.Thread(target=finish,daemon=True).start()
+    def finish_exit(self,error):
+        if error:QMessageBox.warning(self,'Memory release not confirmed',error)
+        self.exiting=True
+        self.close()
+    def hotkey(self):
+        if sys.platform!='win32':return
+        import ctypes
+        api=ctypes.windll.user32
+        if self.hot:api.UnregisterHotKey(None,0x4c34);self.hot=False
+        if self.cfg.get('hotkey'):
+            self.hot=bool(api.RegisterHotKey(None,0x4c34,0x4003,0x20))
+            if not self.hot:self.status.setText('Shortcut unavailable. Another application may already use it.')
+    def enable_warmup(self):
+        """Called by the running app only; setup checks and tests stay passive."""
+        self.warm_enabled=True
+        # The language detector takes a moment to load the first time.
+        threading.Thread(target=lambda:E.language('Bună ziua, ce mai faci?'),daemon=True).start()
+        self.schedule_warm(False)
+    def schedule_warm(self,swap):
+        if not self.warm_enabled or self.busy or self.stopping or not self.cfg.get('preload',True):return
+        self.warm_swap=swap or (self.warm_timer.isActive() and self.warm_swap)
+        self.warm_timer.start()
+    def warm(self):
+        if self.busy or self.stopping:return
+        try:model=E.choose(E.MODELS[self.model.currentText()],self.target.currentText())
+        except ValueError:return
+        target,tone,notes=self.target.currentText(),self.tone.currentText(),self.cfg.get('notes','')
+        E.abort(self.prime_event);self.prime_event=primer=threading.Event()
+        def prime():
+            try:
+                E.bind(primer)
+                if model in E.active():E.prime(model,target,tone,notes)
+            except Exception:pass
+        # Never restart a load of the same model that is already under way.
+        if self.warm_thread and self.warm_thread.is_alive() and self.warm_model==model and not self.warm_event.is_set():
+            self.warm_after=prime;return
+        E.abort(self.warm_event)
+        self.warm_event=event=threading.Event();self.warm_model=model;swap=self.warm_swap
+        def run():
+            try:
+                E.bind(event)
+                E.warm(model,swap)
+            except Exception:return      # best effort: a real request reports the problem
+            follow=self.warm_after or prime;self.warm_after=None
+            if not event.is_set():follow()
+        self.warm_thread=threading.Thread(target=run,daemon=True);self.warm_thread.start()
+    def cancel_warm(self,model):
+        """Abort a preload of a different model so the request does not wait for it."""
+        self.warm_timer.stop();self.warm_after=None
+        E.abort(self.prime_event)        # priming is only a head start: the request goes first
+        if self.warm_model and self.warm_model!=model:E.abort(self.warm_event)
+    def tick(self):
+        if not self.busy:self.clock.stop();return
+        parts=[self.activity,f'{time.monotonic()-self.started:.0f} s']
+        if self.chars:parts.append(f'{self.chars} characters received')
+        self.status.setText('   •   '.join(parts))
+    def refresh_route(self):
+        try:
+            chosen=E.choose(E.MODELS[self.model.currentText()],self.target.currentText())
+            self.route.setText('Using '+chosen)
+        except ValueError:self.route.setText('Blocked • see Diagnostics')
+    def restore(self):
+        self.showNormal();self.raise_();self.activateWindow();self.tray.hide()
+    def changeEvent(self,event):
+        super().changeEvent(event)
+        # After a long pause the model has been unloaded: reload it when the user returns.
+        if event.type()==QEvent.ActivationChange and getattr(self,'warm_enabled',False) and self.isActiveWindow():self.schedule_warm(False)
+        if self.isMinimized() and getattr(self,'cfg',{}).get('tray') and QSystemTrayIcon.isSystemTrayAvailable() and hasattr(self,'tray'):
+            self.tray.show();self.hide()
+    def pin(self,on):self.setWindowFlag(Qt.WindowStaysOnTopHint,on);self.show()
+    def generate(self):
+        i=self.tabs.currentIndex()
+        if i<2:self.start(['write','reply'][i])
+    def quick(self,i):
+        if not self.busy:
+            self.tabs.setCurrentIndex(0);self.target.setCurrentIndex(i);self.generate()
+    def theme(self):
+        bg,fg,paper,line,accent=('#16212b','#e2f1f1','#202f3b','#435869','#65dcc7') if self.cfg.get('dark') else ('#f2f6f7','#153342','#ffffff','#ccdadd','#006b5b')
+        self.setStyleSheet('''
+        QWidget {background:BG;color:FG;font:10pt "Segoe UI";}
+        QLabel#logo {font: bold 19pt "Segoe UI";color:ACC;}
+        QPlainTextEdit,QListWidget,QComboBox,QPushButton {background:PAP;border:1px solid LINE;border-radius:7px;padding:7px;}
+        QPlainTextEdit {font:11pt "Segoe UI";padding:10px;}
+        QPushButton:hover,QPlainTextEdit:focus {border:1px solid ACC;}
+        QPushButton#primary {background:#087667;color:white;border:1px solid #087667;font-weight:600;}
+        QTabWidget::pane {border:1px solid LINE;border-radius:6px;}
+        QTabBar::tab {padding:10px 14px;border-bottom:3px solid transparent;}
+        QTabBar::tab:selected {border-bottom:3px solid ACC;color:ACC;font-weight:600;}
+        QListWidget::item {padding:7px;}
+        QListWidget::item:selected {background:#087667;color:white;}
+        QPushButton:disabled {color:#829496;}
+        '''.replace('BG',bg).replace('FG',fg).replace('PAP',paper).replace('LINE',line).replace('ACC',accent))
+    def apply(self):
+        notes=self.notes.toPlainText()
+        if len(notes)>600:self.status.setText('Shorten preferences to 600 characters.');return
+        self.cfg={k:w.isChecked() for k,w in self.flags.items()};self.cfg['notes']=notes
+        tmp=self.settings.with_suffix('.tmp')
+        tmp.write_text(json.dumps(self.cfg),encoding='utf8');tmp.replace(self.settings)
+        if not self.cfg['history']:self.db.execute('DELETE FROM notes WHERE star=0');self.db.commit()
+        self.refresh();self.theme();self.status.setText('Preferences saved.');self.hotkey();self.schedule_warm(False)
+    def save(self,w,star=1):
+        text=w.toPlainText().strip()
+        if not text:return
+        self.db.execute('INSERT INTO notes(star,body) VALUES(?,?)',(star,text))
+        self.db.execute('DELETE FROM notes WHERE star=0 AND id NOT IN (SELECT id FROM notes WHERE star=0 ORDER BY id DESC LIMIT 20)')
+        self.db.commit();self.refresh();self.status.setText('Saved on this PC.')
+    def refresh(self):
+        self.list.clear();self.preview.clear()
+        self.rows=self.db.execute('SELECT id,body FROM notes WHERE star=? ORDER BY id DESC',(1-self.filter.currentIndex(),)).fetchall()
+        self.list.addItems([' '.join(t.split())[:105] for _,t in self.rows])
+        if self.rows:self.list.setCurrentRow(0)
+    def show_note(self,i):
+        if i>=0:self.preview.setPlainText(self.rows[i][1])
+    def delete(self):
+        i=self.list.currentRow()
+        if i>=0:self.db.execute('DELETE FROM notes WHERE id=?',(self.rows[i][0],));self.db.commit();self.refresh()
+    def reuse(self):
+        if self.preview.toPlainText():self.src.setPlainText(self.preview.toPlainText());self.tabs.setCurrentIndex(0)
+    def copy(self,w):
+        if w.toPlainText():QApplication.clipboard().setText(w.toPlainText());self.status.setText('Copied to clipboard.')
+    def paste(self,w):w.setPlainText(QApplication.clipboard().text())
+    def reset(self):
+        self.received.clear();self.idea.clear();self.lang.setCurrentIndex(0);self.clear_reply()
+    def clear_reply(self):self.cached=None;self.detect.clear();self.ro.clear();self.answer.clear();self.back.clear()
+    def lock(self,state):
+        self.busy=state;self.stop.setEnabled(state)
+        for w in [self.model,self.tone,self.tabs]:w.setEnabled(not state)
+    def cancel(self):
+        self.job+=1;E.abort(self.cancel_event);self.clock.stop();self.lock(False);self.status.setText('Stopped. Generation was cancelled.')
+    def handle(self,key,field,text):
+        if key!=self.job:return
+        if field in ('error','done'):
+            self.clock.stop();self.lock(False);self.refresh_route()
+            if field=='done' and self.kind in ('write','reply','translate','check'):
+                took='Reused the previous result' if self.reused and all(self.reused) else f'Done in {time.monotonic()-self.started:.1f} s'
+                text=took+'. Check content before sending.'
+            self.status.setText(text[:240])
+            if field=='done' and self.kind in ('bench','quality'):self.schedule_warm(False)
+            if field=='done' and self.warnings:
+                # Doubtful results are shown, but never copied or stored automatically.
+                message='⚠ VERIFY before sending: '+'; '.join(dict.fromkeys(self.warnings))
+                self.status.setText(message);self.status.setToolTip(message)
+            elif field=='done' and self.kind in ('write','reply'):
+                w=self.out if self.kind=='write' else self.answer
+                if self.cfg.get('history'):self.save(w,0)
+                if self.cfg.get('auto'):self.copy(w)
+        elif field=='status':self.status.setText(text)
+        elif field=='warn':self.warnings.append(text)
+        elif field=='model':
+            self.cancel_warm(text);self.activity='Working locally • '+text;self.chars=0
+        elif field=='progress':self.chars=int(text)
+        elif field=='reused':self.reused.append(text=='1')
+        elif field=='detect':self.cached=text if text!='Unknown' else None;self.detect.setText('Original: '+text)
+        else:
+            w=getattr(self,field);w.moveCursor(QTextCursor.End);w.insertPlainText(text)
+    def start(self,kind):
+        if self.busy or self.stopping:return
+        s=(self.src if kind=='write' else self.answer if kind=='check' else self.received).toPlainText().strip()
+        idea=self.idea.toPlainText().strip();language=self.lang.currentText()
+        if kind not in ('info','bench','quality') and (not s or len(s)>2200 or (kind=='reply' and len(idea)>600)):
+            self.status.setText(f'Enter 1–2200 characters (now {len(s)}). Limit your reply idea to 600 characters (now {len(idea)}).');return
+        if kind=='write':self.out.clear()
+        elif kind=='check':self.back.clear()
+        elif kind in ('info','bench','quality'):self.log.clear()
+        elif kind=='reply' and self.cached:self.answer.clear();self.back.clear()
+        else:self.clear_reply()
+        self.kind=kind;self.job+=1;key=self.job;self.lock(True)
+        self.cancel_event=cancel=threading.Event();self.warnings=[];self.status.setToolTip('')
+        self.reused=[];self.chars=0;self.started=time.monotonic();self.clock.start()
+        model=E.MODELS[self.model.currentText()];tone=self.tone.currentText();notes=self.cfg.get('notes','')
+        target=self.target.currentText();cached=self.cached
+        self.activity='Working locally • '+(model if kind!='bench' else 'Both models');self.status.setText(self.activity)
+        if kind in ('info','bench','quality'):self.cancel_warm(None)
+        def emit(k,t):
+            if key!=self.job:raise InterruptedError()
+            self.update_ui.emit(key,k,t)
+        def log(t):emit('log',t)
+        shown=[0.0]
+        def progress(n):
+            if time.monotonic()-shown[0]>=0.25:shown[0]=time.monotonic();emit('progress',str(n))
+        def run():
+            try:
+                E.bind(cancel,progress)
+                version=E.connect()
+                if key!=self.job:return
+                def using(chosen):
+                    emit('model',chosen)
+                    return chosen
+                def routed(dest):return using(E.choose(model,dest))
+                def for_romanian(lang):
+                    # Stay on the model that handles this language, to avoid reloading.
+                    try:return routed(lang)
+                    except ValueError:return using(model)
+                def done(stats):emit('reused','1' if stats['reused'] else '0')
+                if kind in ('info','bench','quality'):
+                    log('Ollama '+version+'\n')
+                    if kind=='bench':E.benchmark(log)
+                    elif kind=='quality':E.validate(log)
+                    else:
+                        log(E.summary()+'\n')
+                        names=E.installed()
+                        for m in E.MODELS.values():log(m+' • '+(E.hardware(m) if m in names else 'Missing. Run Install.cmd.')+'\n')
+                elif kind=='write':
+                    stats=E.write(routed(target),s,target,tone,notes,lambda x:emit('out',x))[1];done(stats)
+                    for w in stats['warnings']:emit('warn',w)
+                elif kind=='check':
+                    lang=cached or (language if language!='Auto-detect' else None)
+                    stats=E.write(for_romanian(lang) if lang else using(model),s,'Romanian','Preserve original','',lambda x:emit('back',x))[1];done(stats)
+                    for w in stats['warnings']:emit('warn',w)
+                else:
+                    if cached and kind=='reply':lang=cached
+                    else:
+                        stats={}
+                        def pick(lang):
+                            chosen=for_romanian(lang)
+                            stats['reused']=(chosen,s,'Romanian','Preserve original') in E.memory
+                            return chosen
+                        lang,translation,found=E.incoming(model,s,language,pick);emit('detect',lang);emit('ro',translation)
+                        done(stats)
+                        for w in found:emit('warn','incoming translation: '+w)
+                    if kind=='reply':
+                        if lang=='Unknown':raise ValueError('Select the original language manually.')
+                        answer,stats=E.cached(routed(lang),idea,lang,tone,notes,'reply',s);done(stats)
+                        emit('answer',answer)
+                        for w in stats['warnings']:emit('warn','reply: '+w)
+                emit('done','See Diagnostics for the enabled models.' if kind=='quality' else 'Finished.')
+            except InterruptedError:pass
+            except Exception as e:self.update_ui.emit(key,'error','Error: '+str(e))
+        threading.Thread(target=run,daemon=True).start()
+def smoke():
+    app=QApplication([]);w=Window(managed=False);assert w.model.currentText()=='Qwen3 4B'
+    assert w.tabs.tabText(1)=='Incoming && reply';w.close()
+def main():
+    if sys.platform=='win32':
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('LinguaLocal.Desktop.50')
+    app=QApplication(sys.argv)
+    try:
+        from PySide6.QtCore import QLockFile
+        E.ROOT.mkdir(exist_ok=True,parents=True)
+        guard=QLockFile(str(E.ROOT/'desktop45.lock'))
+        guard.setStaleLockTime(0)
+        if not guard.tryLock(0):
+            QMessageBox.information(None,'LinguaLocal','Already running. Check the system tray or wait for shutdown.')
+            return 1
+        w=Window();w.show();w.enable_warmup()
+        QTimer.singleShot(100,lambda:(E.ROOT/'started50.txt').write_text('Ready'))
+        try:return app.exec()
+        finally:
+            if not w.exiting:E.shutdown()
+            guard.unlock()
+    except Exception as e:
+        QMessageBox.critical(None,'LinguaLocal',str(e));return 1
+if __name__=='__main__':sys.exit(main())

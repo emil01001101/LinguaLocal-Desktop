@@ -1,0 +1,174 @@
+# User guide
+
+## Translate
+
+1. Choose **Translate to** and a **Tone** (top right).
+2. Paste or type the text in *Original text* (up to 2,200 characters).
+3. Click **Translate**, or press Ctrl+Enter. Choose **Same language** to correct and rewrite
+   text without translating it. The button then reads **Rewrite**.
+
+The result is editable. **Copy result** copies it and **Save favorite** stores it.
+The label next to the language shows which model will be used (see [Model routing](#model-routing)).
+
+### Tones
+
+| Tone | Use it for |
+|---|---|
+| Natural | Casual, idiomatic wording between friends |
+| Polite | Courteous wording that softens requests |
+| Formal | Formal address (*usted* in Spanish, *vostè* in Catalan), no slang |
+| Professional | Concise work correspondence |
+| Friendly / WhatsApp | A short, warm message to a friend |
+| Rephrase | Reworded text that keeps every fact |
+| Direct | Brief wording without filler |
+| Firm but polite | Clearly stating a boundary |
+| Diplomatic | Tactful, non-confrontational wording |
+| Empathetic | A warm tone that invents no circumstances |
+| Preserve original | Matching the original register closely |
+
+## Incoming & reply
+
+1. Paste the message you received (Spanish, English or Catalan, up to 2,200 characters).
+   Leave **Original language** on *Auto-detect* or choose it yourself.
+2. Click **Translate to Romanian** to read it.
+3. In *Your reply in Romanian*, write what you want to say (up to 600 characters). Leave it
+   empty to get a short neutral suggestion.
+4. Click **Draft reply**. The reply is written in the sender's language and tone, and the
+   original message is used as context.
+5. Optional: click **Check in Romanian** to translate your reply back and confirm it says
+   what you meant.
+
+You can click **Draft reply** directly: the message is translated first. If auto-detection is
+unsure (for example with very short text, or a message in French or German), you are
+asked to choose the language yourself.
+
+No message is ever sent automatically.
+
+## Checks and warnings
+
+Before a result is shown, the app checks it locally:
+
+| Check | When it fails |
+|---|---|
+| Output language | The result is rejected and retried |
+| Weekdays, "morning" in Catalan, negation | The result is rejected and retried |
+| Deadline turned into "until" (*hasta el viernes* for *până vineri* with a send/deliver verb) | The result is rejected and retried |
+| Links and e-mail addresses changed, lost or invented | The result is rejected and retried |
+| Spanish formal address, paired ¿ ¡ punctuation | The result is rejected and retried |
+| Numbers, amounts, times or currencies differ | The result is retried once, then shown with a **VERIFY** warning |
+| Model commentary or reasoning in the output | The result is rejected and retried |
+
+If two attempts fail, you get an error instead of a wrong result. A result with a **VERIFY**
+warning is never copied automatically and never added to the history. The checks are
+heuristic: they do not prove that a translation is right.
+
+## Model routing
+
+During setup and in **Diagnostics → Test languages**, each model translates six fixed
+messages. The results are recorded per model and target language in
+`%LOCALAPPDATA%\LinguaLocal4\model-routes50.json`.
+
+- If the model you selected passed for a language, it is used.
+- If it failed and the other model passed, the other model is used for that language.
+- If both failed, that target language is blocked. The others remain available.
+
+Romanian and *Same language* are not part of the test matrix. On the Translate tab they use
+the selected model. On the Incoming & reply tab, the Romanian translation and check use the
+model enabled for the sender's language, so a conversation never switches model.
+On some PCs Qwen3 4B fails the Catalan test, so Catalan uses Qwen3 8B. This is expected.
+
+Each launch selects Qwen3 4B. Choose Qwen3 8B for a second opinion. It is slower and needs more memory.
+
+## Saved texts
+
+**Favorites** shows everything you saved with *Save favorite*. **History** shows the last 20
+results, if *Keep the last 20 results* is enabled in Preferences. Turning history off
+deletes it. Select an item to preview it, then **Copy** it or **Open in editor** to reuse it.
+
+## Preferences
+
+Click **Apply preferences** to save.
+
+| Setting | Default | Effect |
+|---|---|---|
+| Dark theme | Off | Dark colors |
+| Copy completed translations and replies automatically | Off | Copies verified results (never those marked VERIFY) |
+| Keep the last 20 results on this PC | Off | Stores history unencrypted |
+| Minimize to the system tray | Off | Hides the window in the tray when minimized |
+| Global Ctrl+Alt+Space | Off | Opens the window from any application |
+| Load the model in advance | On | See [Performance](#performance) |
+| Personal dictionary & style | Empty | Up to 600 characters of instructions, e.g. "Keep product names unchanged" |
+
+## Performance
+
+On a PC without a supported GPU, *Run performance test* typically shows about 9 tokens/s
+for Qwen3 4B and 5 tokens/s for Qwen3 8B, with "CPU only (no GPU used)". Each request
+has two parts:
+
+1. **Reading** the instructions and your message. LinguaLocal keeps the instructions
+   identical between requests with the same language and tone, so Ollama reuses its
+   processed form and mainly reads your message.
+2. **Writing** the answer, token by token. This speed depends on the model and hardware.
+
+With **Load the model in advance** enabled, the needed model is loaded and the instructions
+are pre-processed in the background: at start-up, when you change model, language or tone,
+and when you return to the window. A request you start always takes priority over this
+background work. The trade-off is that Ollama starts as soon as LinguaLocal opens and keeps
+one model in memory (about 3 GB for 4B, 5.5 GB for 8B) for 30 minutes after the last use.
+
+Other ways to make it faster:
+
+- Use Qwen3 4B. It is roughly twice as fast as 8B on CPU.
+- Split long messages. Generation time grows with the length of the answer.
+- An identical request (same text, language, tone and model) is answered instantly from memory.
+- GPU use is decided by Ollama. A supported NVIDIA or AMD GPU with enough memory gives
+  the largest speed-up.
+
+## Diagnostics
+
+| Button | What it does |
+|---|---|
+| Test languages | Re-runs the six setup tests on both models and updates the routing |
+| Check installation | Shows the Ollama version, the enabled models per language, and what is loaded |
+| Run performance test | Loads each model cold, then times the same Spanish translation: load time, time to first text, total time, reading and writing speed, and GPU use |
+
+The test report is `%LOCALAPPDATA%\LinguaLocal4\translation-checks-5.0.txt`. It covers only the
+fixed test messages, and the tone checks are heuristic. Review it for meaning and register.
+
+## Memory and closing
+
+- Only one model is loaded at a time. Setup sets `OLLAMA_MAX_LOADED_MODELS=1` for your Windows user.
+  This also affects other Ollama clients in your account. Restart Windows once if Ollama was already running.
+- When switching models, LinguaLocal unloads the other Qwen3 model first. It never unloads
+  models it does not use.
+- **X**, Alt+F4 and tray **Quit** unload both Qwen3 models and close the app. Minimize keeps the session.
+  This can affect another client using the same Qwen3 model.
+- An Ollama server started by LinguaLocal is stopped on exit. An Ollama server that was already
+  running stays running.
+- A forced termination, a crash or shutting Windows down can skip this clean-up. Model files are never deleted.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| "Already running" | Look in the system tray, or wait a few seconds for the previous window to finish closing |
+| "Another LinguaLocal process is using Ollama" | Wait for the other window or the setup tests to finish |
+| "Another Ollama model is loaded" | Close the other Ollama client, or unload its model with `ollama stop <model>` |
+| A language shows "Blocked • see Diagnostics" | Run *Diagnostics → Test languages*. Both models failed the tests for it |
+| "Ollama not found" | Run `Install.cmd` again |
+| Setup failed | Read `install-error50.txt` and `validation-error50.txt` in `%LOCALAPPDATA%\LinguaLocal4`, then run `Install.cmd` again. Only `complete50.txt` confirms a completed setup |
+| "The saved texts file was damaged" | A damaged `library.sqlite` was renamed to `library.sqlite.damaged-<date>` and a new one created |
+| The shortcut does not open | Press Win+R and run `"%LOCALAPPDATA%\LinguaLocal4\runtime50\Scripts\pythonw.exe" -I -m llwindow` |
+
+## Uninstall
+
+1. Close LinguaLocal and delete the **LinguaLocal** shortcuts from the Desktop and from
+   `shell:Programs` (Win+R). Older versions used shortcuts named "LinguaLocal 4.x RC".
+2. Delete `%LOCALAPPDATA%\LinguaLocal4\runtime50`. Older versions are in `runtime45`, `runtime46` and `runtime47`.
+3. To also remove your settings and saved texts, delete the whole `%LOCALAPPDATA%\LinguaLocal4` folder.
+4. Optional: restore the previous `OLLAMA_MAX_LOADED_MODELS` value recorded in
+   `previous-model-limit.txt` in Windows Environment Variables (delete the variable if it says
+   "(not set)"), then sign out.
+
+Python, Ollama and the models are shared with other programs, so they are left in place.
+Remove them separately if you no longer need them (`ollama rm qwen3:4b qwen3:8b`).
