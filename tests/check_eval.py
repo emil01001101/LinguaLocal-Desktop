@@ -19,7 +19,7 @@ assert R.found("*n't",'I can’t') and R.found('?','¿Vienes?') and R.found('Șe
 print('PASS: 200 cases are complete and consistent with the checks')
 
 # ---- the runner
-TAGS=[{'name':'qwen3:4b','size':3},{'name':'qwen3:8b','size':5},{'name':'qwen3:14b','size':9},
+TAGS=[{'name':E.DEFAULT,'size':6},{'name':'qwen3:4b','size':3},{'name':'qwen3:8b','size':5},{'name':'qwen3:14b','size':9},
       {'name':'qwen3:480b-cloud','size':99},{'name':'gemma3:4b','size':4}]
 loaded=set();posts=[];intrude=[]
 chosen=[next(c for c in cases if c['source']==s and c['target']==t) for s,t in (
@@ -37,6 +37,9 @@ class Server(BaseHTTPRequestHandler):
         assert not loaded-{name},'two models loaded'
         assert data['options']['num_ctx']==E.CONTEXT
         loaded.add(name)
+        if 'messages' in data:      # Qwen3's switches never reach another model
+            qwen=name.startswith('qwen3:')
+            assert ('think' in data)==qwen and ('/no_think' in data['messages'][0]['content'])==qwen,data
         if 'messages' not in data:return self.reply(b'{}')
         keys=list(data['format']['properties']);user=data['messages'][1]['content']
         if keys[0]=='score':
@@ -60,21 +63,24 @@ def run(*args,out='out'):
 def reports(out='out'):return {r['model']:r for r in (json.loads(p.read_text(encoding='utf-8')) for p in (work/out).glob('*.json'))}
 
 code,text=run();assert code==0,text
-done=reports();assert set(done)=={'qwen3:4b','qwen3:8b'} and not loaded
+done=reports();assert set(done)==set(E.tags()) and not loaded
 nothing,morning,incoming=done['qwen3:4b']['results']
 assert incoming['passed'] and incoming['corrected'] is None and incoming['model_calls']==1
 assert morning['corrected']=='Bună dimineața!' and not morning['passed'] and morning['missing']==['buenos días']
 assert morning['model_calls']>=2 and morning['latency']['write']==3*morning['model_calls']
 assert nothing['known_limit'] and morning['memory']['size']==3*2**30 and 'judge' not in morning
 assert not any('score' in p.get('format',{}).get('properties',{}) for p in posts)
-assert len(list((work/'out').glob('*.md')))==2
+assert len(list((work/'out').glob('*.md')))==len(E.tags())
 print('PASS: pipeline, anchors, timing, memory; judge off by default; models unloaded')
 
 posts.clear();code,text=run('qwen3:4b','--judge',out='judged');assert code==0,text
 report=reports('judged')['qwen3:4b']
 assert report['judge']=={'model':'qwen3:14b','same_as_evaluated':False},report['judge']
 assert report['results'][2]['judge']['score']==2 and report['summary']['judge_mean']==2 and not loaded
-assert 'qwen3:14b' not in E.MODELS
+assert 'qwen3:14b' not in E.tags()
+# another size or quantization of a known model keeps its switches; an unknown model gets no /no_think
+assert R.settings('qwen3:14b')['prompt_suffix']=='/no_think' and R.settings(E.DEFAULT.replace('Q5_K_M','Q4_K_M'))['think_mode'] is None
+assert R.settings('gemma3:4b')['prompt_suffix']=='' and R.settings('gemma3:4b')['think_mode'] is False
 print('PASS: judge is the largest local Qwen3, never a cloud model')
 
 posts.clear();loaded.add('gemma3:4b');code,text=run('qwen3:4b',out='blocked')

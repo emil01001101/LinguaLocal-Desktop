@@ -1,5 +1,22 @@
 # Changelog
 
+## 5.3.0 — 2026-12-23
+
+- **EuroLLM 9B is the new default model.** It is made for European languages, including Romanian
+  and Catalan. It needs more memory than Qwen3 4B: 16 GB of RAM is recommended.
+- Setup downloads only EuroLLM 9B (from Hugging Face, through Ollama). Qwen3 4B and 8B remain
+  available if they are installed, or after `ollama pull qwen3:4b` / `ollama pull qwen3:8b` and
+  *Diagnostics → Test languages*.
+- The model list shows only installed models. A missing model no longer blocks setup, the
+  language tests or the performance test.
+- Models are described in one registry (`REGISTRY` in `llengine.py`): context size, thinking
+  mode, prompt suffix and JSON support. `/no_think` and `think=False` are sent only to Qwen3.
+- Optional, off by default: a different model for correcting and for translating, through
+  `steps` in `model-routes50.json`. It reloads models for every message, which is slow on a CPU.
+- New `eval/`: 200 test messages and a runner for real models. New `docs/MODEL_RESEARCH.md`.
+
+To update, run `Install.cmd` again: it downloads EuroLLM 9B and tests it.
+
 ## 5.2.1 — 2026-12-23
 
 Reported on a new PC: setup stopped at the translation tests with "Another Ollama model is

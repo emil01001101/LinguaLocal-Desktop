@@ -37,9 +37,10 @@ def icon():
 class Window(QMainWindow):
     update_ui=Signal(int,str,str)
     finished_exit=Signal(str)
+    models_known=Signal()
     def __init__(self,managed=True):
-        super().__init__();self.setWindowTitle('LinguaLocal Desktop 5.2');self.resize(1080,745);self.setWindowIcon(icon())
-        self.managed=managed;self.exiting=False;self.stopping=False;self.finished_exit.connect(self.finish_exit)
+        super().__init__();self.setWindowTitle('LinguaLocal Desktop 5.3');self.resize(1080,745);self.setWindowIcon(icon())
+        self.managed=managed;self.exiting=False;self.stopping=False;self.finished_exit.connect(self.finish_exit);self.models_known.connect(self.show_models)
         E.ROOT.mkdir(exist_ok=True,parents=True)
         self.settings=E.ROOT/'settings.json'
         try:self.cfg=json.loads(self.settings.read_text(encoding='utf8'))
@@ -55,7 +56,7 @@ class Window(QMainWindow):
         self.job=0;self.busy=False;self.update_ui.connect(self.handle)
         container=QWidget();self.setCentralWidget(container);root=QVBoxLayout(container);root.setContentsMargins(21,18,21,15);root.setSpacing(12)
         top=box(root);logo=QLabel('LinguaLocal');logo.setObjectName('logo');top.addWidget(logo);top.addStretch()
-        top.addWidget(QLabel('Model'));self.model=select(top,list(E.MODELS));top.addWidget(QLabel('Tone'));self.tone=select(top,TONES)
+        top.addWidget(QLabel('Model'));self.model=select(top,[]);self.fill_models();top.addWidget(QLabel('Tone'));self.tone=select(top,TONES)
         pin=QCheckBox('Always on top');pin.toggled.connect(self.pin);top.addWidget(pin)
         self.tabs=QTabWidget();root.addWidget(self.tabs,1)
         def page(title):
@@ -96,7 +97,7 @@ class Window(QMainWindow):
         p.addWidget(QLabel('Favorites, preferences and enabled history are stored unencrypted on this PC. Turning off history clears it.'))
         button(p,'Apply preferences',self.apply,True)
         d=page('Diagnostics');r=box(d);button(r,'Test languages',lambda:self.start('quality'));button(r,'Check installation',lambda:self.start('info'));button(r,'Run performance test',lambda:self.start('bench'),True);r.addStretch()
-        self.log=field(d,'Local engine • 127.0.0.1:11434','Test both models on the same Romanian message. Models are unloaded after each test.');self.log.setReadOnly(True)
+        self.log=field(d,'Local engine • 127.0.0.1:11434','Test every installed model on the same Romanian message. Models are unloaded after each test.');self.log.setReadOnly(True)
         bottom=box(root);self.status=QLabel('Ready   •   Ctrl + Enter to generate   •   Local processing');self.status.setWordWrap(True);bottom.addWidget(self.status,1)
         self.stop=button(bottom,'Stop',self.cancel);self.stop.setEnabled(False)
         self.tray=QSystemTrayIcon(self.windowIcon(),self);menu=QMenu(self);menu.addAction('Open',self.restore);menu.addAction('Quit',self.close);self.tray.setContextMenu(menu)
@@ -136,7 +137,7 @@ class Window(QMainWindow):
         self.tray.hide()
         if not self.isVisible() or self.isMinimized():self.showNormal()
         self.tabs.setEnabled(False);self.stop.setEnabled(False)
-        self.status.setText('Closing • Releasing Qwen models from memory…')
+        self.status.setText('Closing • Releasing models from memory…')
         E.request_exit()
         def finish():
             try:
@@ -159,16 +160,34 @@ class Window(QMainWindow):
     def enable_warmup(self):
         """Called by the running app only; setup checks and tests stay passive."""
         self.warm_enabled=True
-        # The language detector takes a moment to load the first time.
-        threading.Thread(target=lambda:E.language('Bună ziua, ce mai faci?'),daemon=True).start()
+        def ahead():
+            self.ask_models()       # does not start Ollama: preloading may be off
+            # The language detector takes a moment to load the first time.
+            E.language('Bună ziua, ce mai faci?')
+        threading.Thread(target=ahead,daemon=True).start()
         self.schedule_warm(False)
+    def ask_models(self):
+        """Worker threads: ask Ollama what is installed, then update the model list."""
+        try:E.installed()
+        except Exception:return     # not running yet: keep the current list
+        self.models_known.emit()
+    def fill_models(self):
+        for tag in E.usable():self.model.addItem(E.label(tag),tag)
+    def show_models(self):
+        """List only installed models. The user's choice is kept if it is still available."""
+        if self.stopping or not E.usable() or [self.model.itemData(i) for i in range(self.model.count())]==E.usable():return
+        chosen=self.model.currentData()
+        self.model.blockSignals(True)
+        self.model.clear();self.fill_models();self.model.setCurrentIndex(max(0,self.model.findData(chosen)))
+        self.model.blockSignals(False)
+        self.refresh_route();self.schedule_warm(False)
     def schedule_warm(self,swap):
         if not self.warm_enabled or self.busy or self.stopping or not self.cfg.get('preload',True):return
         self.warm_swap=swap or (self.warm_timer.isActive() and self.warm_swap)
         self.warm_timer.start()
     def warm(self):
         if self.busy or self.stopping:return
-        try:model=E.choose(E.MODELS[self.model.currentText()],self.target.currentText())
+        try:model=E.choose(self.model.currentData(),self.target.currentText())
         except ValueError:return
         target,tone,notes=self.target.currentText(),self.tone.currentText(),self.cfg.get('notes','')
         E.abort(self.prime_event);self.prime_event=primer=threading.Event()
@@ -185,6 +204,7 @@ class Window(QMainWindow):
         def run():
             try:
                 E.bind(event)
+                E.connect();self.ask_models()
                 E.warm(model,swap)
             except Exception:return      # best effort: a real request reports the problem
             follow=self.warm_after or prime;self.warm_after=None
@@ -202,8 +222,8 @@ class Window(QMainWindow):
         self.status.setText('   •   '.join(parts))
     def refresh_route(self):
         try:
-            chosen=E.choose(E.MODELS[self.model.currentText()],self.target.currentText())
-            self.route.setText('Using '+chosen)
+            chosen=E.choose(self.model.currentData(),self.target.currentText())
+            self.route.setText('Using '+E.label(chosen))
         except ValueError:self.route.setText('Blocked • see Diagnostics')
     def restore(self):
         self.showNormal();self.raise_();self.activateWindow();self.tray.hide()
@@ -297,7 +317,7 @@ class Window(QMainWindow):
         elif field=='status':self.status.setText(text)
         elif field=='warn':self.warnings.append(text)
         elif field=='model':
-            self.cancel_warm(text);self.activity='Working locally • '+text;self.chars=0
+            self.cancel_warm(text);self.activity='Working locally • '+E.label(text);self.chars=0
         elif field=='progress':self.chars=int(text)
         elif field=='phase':self.activity=text;self.chars=0;self.tick()
         elif field=='fixed':self.fixed.setPlainText(text)
@@ -324,9 +344,9 @@ class Window(QMainWindow):
         self.reused=[];self.chars=0;self.started=time.monotonic();self.clock.start()
         self.spent={'load':0.0,'read':0.0,'write':0.0};self.attempts=0
         proofread=bool(self.cfg.get('correct',True))
-        model=E.MODELS[self.model.currentText()];tone=self.tone.currentText();notes=self.cfg.get('notes','')
+        model=self.model.currentData();tone=self.tone.currentText();notes=self.cfg.get('notes','')
         target=self.target.currentText();cached=self.cached
-        self.activity='Working locally • '+(model if kind!='bench' else 'Both models');self.status.setText(self.activity)
+        self.activity='Working locally • '+(E.label(model) if kind not in ('bench','quality') else 'All installed models');self.status.setText(self.activity)
         if kind in ('info','bench','quality'):self.cancel_warm(None)
         def emit(k,t):
             if key!=self.job:raise InterruptedError()
@@ -338,7 +358,7 @@ class Window(QMainWindow):
         def run():
             try:
                 E.bind(cancel,progress)
-                version=E.connect()
+                version=E.connect();self.ask_models()
                 if key!=self.job:return
                 def using(chosen):
                     emit('model',chosen)
@@ -347,7 +367,7 @@ class Window(QMainWindow):
                 def for_romanian(lang):
                     # Stay on the model that handles this language, to avoid reloading.
                     try:return routed(lang)
-                    except ValueError:return using(model)
+                    except ValueError:return using(E.ready(model))
                 def done(stats):
                     emit('reused','1' if stats.get('reused') else '0')
                     emit('timing',json.dumps(dict(stats.get('timing',{}),attempts=0 if stats.get('reused') else stats.get('attempts',1))))
@@ -358,7 +378,7 @@ class Window(QMainWindow):
                     phase('Step 1/3 • detecting the language')
                     lang=lang or E.source_language(text)
                     phase('Step 2/3 • correcting the original'+(' ('+lang+')' if lang else ''))
-                    fixed,notes,stats=E.correct(chosen,text,lang);done(stats)
+                    fixed,notes,stats=E.correct(E.step_model('correction',chosen),text,lang);done(stats)
                     for w in notes:emit('warn',w)
                     phase('Step 3/3 • translating')
                     return fixed
@@ -369,7 +389,7 @@ class Window(QMainWindow):
                     else:
                         log(E.summary()+'\n')
                         names=E.installed()
-                        for m in E.MODELS.values():log(m+' • '+(E.hardware(m) if m in names else 'Missing. Run Install.cmd.')+'\n')
+                        for m in E.tags():log(E.label(m)+' • '+(E.hardware(m) if m in names else 'Missing. Run Install.cmd.' if m==E.DEFAULT else 'Not installed (optional). To add it: ollama pull '+m+', then Test languages.')+'\n')
                 elif kind=='write':
                     chosen=routed(target)
                     # "Same language" is itself a correction, so it needs no extra step.
@@ -379,7 +399,7 @@ class Window(QMainWindow):
                     for w in stats['warnings']:emit('warn',w)
                 elif kind=='check':
                     lang=cached or (language if language!='Auto-detect' else None)
-                    stats=E.write(for_romanian(lang) if lang else using(model),s,'Romanian','Preserve original','',lambda x:emit('back',x))[1];done(stats)
+                    stats=E.write(for_romanian(lang) if lang else using(E.ready(model)),s,'Romanian','Preserve original','',lambda x:emit('back',x))[1];done(stats)
                     for w in stats['warnings']:emit('warn',w)
                 else:
                     if cached and kind=='reply':lang=cached
@@ -405,7 +425,7 @@ class Window(QMainWindow):
             except Exception as e:self.update_ui.emit(key,'error','Error: '+str(e))
         threading.Thread(target=run,daemon=True).start()
 def smoke():
-    app=QApplication([]);w=Window(managed=False);assert w.model.currentText()=='Qwen3 4B'
+    app=QApplication([]);w=Window(managed=False);assert w.model.currentData()==E.DEFAULT
     assert w.tabs.tabText(1)=='Incoming && reply';w.close()
 def main():
     if sys.platform=='win32':

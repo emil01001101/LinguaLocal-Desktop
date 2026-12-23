@@ -28,11 +28,15 @@ python -m venv .venv
 .venv/bin/python tests/run_all.py
 ```
 
-On Windows, use `.venv\Scripts\python.exe`. Output lines that start with `FAIL qwen3:...`
+Those are the versions in the release (Python 3.12). On Python 3.14, install
+`"PySide6-Essentials>=6.10" "lingua-language-detector>=2.1"` instead.
+
+On Windows, use `.venv\Scripts\python.exe`. Output lines that start with `FAIL <model> / ...`
 are expected: some checks feed deliberately wrong translations to the test routine.
 
 | File | Covers |
 |---|---|
+| `check_models.py` | The model registry: switches per model, foreign and missing models, setup downloads, the optional model per step |
 | `check_pipeline.py` | Detect → correct → translate, the correction guard, negation and question checks, greetings |
 | `check_release.py` | Deadline vs "until", the fixed prompt, progress reporting, labels |
 | `check_accuracy.py` | Numbers, currencies, links, false rejections, damaged files, Stop, unsure language detection |

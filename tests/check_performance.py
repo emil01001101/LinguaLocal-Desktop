@@ -16,7 +16,7 @@ class Server(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
     def reply(self,body):self.send_response(200);self.end_headers();self.wfile.write(body)
     def do_GET(self):
-        self.reply(json.dumps({'version':'t','models':[{'name':m} for m in (loaded.copy() if self.path.endswith('/ps') else E.MODELS.values())]}).encode())
+        self.reply(json.dumps({'version':'t','models':[{'name':m} for m in (loaded.copy() if self.path.endswith('/ps') else E.tags())]}).encode())
     def do_POST(self):
         data=json.loads(self.rfile.read(int(self.headers['Content-Length'])));name=data['model']
         if data.get('keep_alive')==0 and not data.get('messages'):loaded.discard(name);return self.reply(b'{}')
@@ -39,7 +39,7 @@ server=ThreadingHTTPServer(('127.0.0.1',0),Server);threading.Thread(target=serve
 conn=http.client.HTTPConnection
 E.http.client.HTTPConnection=lambda h,p,**kw:conn('127.0.0.1',server.server_port,**kw)
 E.ROOT.mkdir(parents=True,exist_ok=True)
-E.ROUTES.write_text(json.dumps({'Catalan':['qwen3:8b'],'English':list(E.MODELS.values()),'Spanish':list(E.MODELS.values())}))
+E.ROUTES.write_text(json.dumps({'Catalan':['qwen3:8b'],'English':E.tags(),'Spanish':E.tags()}))
 app=L.QApplication([]);w=L.Window();w.flags['correct'].setChecked(False);w.cfg['correct']=False;w.show()
 def pump(seconds):
     end=time.time()+seconds
@@ -52,7 +52,7 @@ def run(kind):
     w.start(kind);wait(lambda:not w.busy);assert 'Error' not in w.status.text(),w.status.text()
 def reset():loaded.clear();loads.clear();chats.clear();primes.clear()
 
-# 1. one Catalan conversation with 4B selected, while Catalan is routed to 8B
+# 1. one Catalan conversation with the default model selected, while Catalan is routed to 8B
 w.tabs.setCurrentIndex(1);w.received.setPlainText('Bon dia, pots venir demà a la tarda?')
 run('translate');w.idea.setPlainText('Mâine nu pot veni, îmi pare rău.');run('reply');run('check')
 print(f'conversation: {len(loads)} model loads, {len(chats)} generations')
@@ -68,7 +68,7 @@ assert conversation==1 and repeated==1 and 'Reused' in w.status.text()
 
 # 3. preload at start-up, then the first request needs no load
 reset();E.memory.clear();w.enable_warmup();wait(lambda:len(primes)==1)
-assert loads==[('qwen3:4b',E.CONTEXT)] and not chats
+assert loads==[(E.DEFAULT,E.CONTEXT)] and not chats
 # the primed prompt is exactly the fixed prefix of the real request
 system=primes[0]['messages'][0]['content'];assert primes[0]['options']['num_predict']==1
 run('write');assert len(loads)==1 and chats[0]['options']['num_ctx']==E.CONTEXT and 'Done in' in w.status.text()
@@ -95,7 +95,7 @@ reset();E.memory.clear();hang_load.set();aborted.clear()
 w.model.setCurrentIndex(1);w.target.setCurrentText('English (UK)');pump(1.2)
 hang_load.clear();w.warm_timer.stop()
 w.model.blockSignals(True);w.model.setCurrentIndex(0);w.model.blockSignals(False)
-started=time.time();run('write');assert time.time()-started<3 and aborted.is_set() and chats[-1]['model']=='qwen3:4b'
+started=time.time();run('write');assert time.time()-started<3 and aborted.is_set() and chats[-1]['model']==E.DEFAULT
 # focus changes during a slow load must not restart it
 reset();loaded.clear();hang_load.set();aborted.clear();w.schedule_warm(True);pump(1.2);first=w.warm_thread
 w.schedule_warm(False);pump(1.2);assert w.warm_thread is first and first.is_alive() and not aborted.is_set()

@@ -1,8 +1,8 @@
 # LinguaLocal Desktop
 
 A private translation and reply assistant for Windows 11. Everything runs on your own PC
-through [Ollama](https://ollama.com) and the Qwen3 4B and 8B models. Your messages
-never leave the computer.
+through [Ollama](https://ollama.com) with the EuroLLM 9B model. Qwen3 4B and 8B are optional
+alternatives. Your messages never leave the computer.
 
 It is built for one everyday job: understanding messages in Spanish, English or Catalan
 and answering them well, starting from Romanian.
@@ -31,9 +31,9 @@ and answering them well, starting from Romanian.
 | | |
 |---|---|
 | OS | Windows 11 x64 |
-| Memory | 8 GB RAM minimum for Qwen3 4B, 16 GB recommended for Qwen3 8B |
-| Disk | About 25 GB free on C: for a new installation (Python, Ollama and both models) |
-| Network | Needed only during setup (Python package index, Ollama registry, WinGet) |
+| Memory | 16 GB RAM recommended for EuroLLM 9B (the default) and Qwen3 8B. On an 8 GB PC, use the optional Qwen3 4B |
+| Disk | About 20 GB free on C: for a new installation (Python, Ollama and EuroLLM 9B) |
+| Network | Needed only during setup (Python package index, Hugging Face for EuroLLM, Ollama registry for Qwen3, WinGet) |
 | GPU | Optional. Without one, everything runs on the CPU (see [Performance](docs/USER_GUIDE.md#performance)) |
 
 ## Install
@@ -45,7 +45,7 @@ and answering them well, starting from Romanian.
 3. Run `Install.cmd` as your normal user (not as administrator).
 
 Setup installs Python 3.12 and Ollama with WinGet if they are missing, creates a private
-Python environment, downloads both Qwen3 models if needed, tests each model on six fixed
+Python environment, downloads EuroLLM 9B if needed, tests every installed model on six fixed
 translations, and creates a **LinguaLocal** shortcut on the Desktop and in the Start menu.
 Rerun `Install.cmd` at any time to repair the installation.
 
@@ -87,4 +87,4 @@ diagnostics, troubleshooting and uninstallation.
 
 Open source under the [MIT License](LICENSE). Copyright (c) 2026 Emil M.
 
-The Qwen3 models and Ollama are separate projects with their own licenses.
+EuroLLM (Apache 2.0), the Qwen3 models and Ollama are separate projects with their own licenses.

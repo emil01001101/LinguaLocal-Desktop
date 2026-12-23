@@ -98,22 +98,38 @@ If two attempts fail, you get an error instead of a wrong result. A result with 
 warning is never copied automatically and never added to the history. The checks are
 heuristic: they do not prove that a translation is right.
 
+## Models
+
+| Model | Installed by setup | Notes |
+|---|---|---|
+| EuroLLM 9B | Yes, the default | Made for European languages, including Romanian and Catalan. 6.5 GB download |
+| Qwen3 4B | No | The smallest and fastest. For PCs with 8 GB of RAM |
+| Qwen3 8B | No | A second opinion |
+
+The **Model** list shows only installed models. To add one, run `ollama pull qwen3:4b` or
+`ollama pull qwen3:8b` in a terminal, then **Diagnostics → Test languages**. Models you
+already had from an earlier version are kept and stay available.
+
+Each launch selects EuroLLM 9B, or the first installed model if it is missing.
+
 ## Model routing
 
-During setup and in **Diagnostics → Test languages**, each model translates six fixed
+During setup and in **Diagnostics → Test languages**, each installed model translates six fixed
 messages. The results are recorded per model and target language in
 `%LOCALAPPDATA%\LinguaLocal4\model-routes50.json`.
 
 - If the model you selected passed for a language, it is used.
-- If it failed and the other model passed, the other model is used for that language.
-- If both failed, that target language is blocked. The others remain available.
+- If it failed and another model passed, that model is used for the language.
+- If all failed, that target language is blocked. The others remain available.
 
 Romanian and *Same language* are not part of the test matrix. On the Translate tab they use
 the selected model. On the Incoming & reply tab, the Romanian translation and check use the
 model enabled for the sender's language, so a conversation never switches model.
-On some PCs Qwen3 4B fails the Catalan test, so Catalan uses Qwen3 8B. This is expected.
+With Qwen3 4B selected, Catalan may use another model, because 4B fails the Catalan test on some PCs. This is expected.
 
-Each launch selects Qwen3 4B. Choose Qwen3 8B for a second opinion. It is slower and needs more memory.
+Advanced: the same file accepts a different model for correcting and for translating, for example
+`"steps": {"correction": "qwen3:4b"}` next to the languages. This is off by default. Only one
+model is loaded at a time, so each message then waits for two model loads, which is slow without a GPU.
 
 ## Saved texts
 
@@ -139,7 +155,8 @@ Click **Apply preferences** to save.
 ## Performance
 
 On a PC without a supported GPU, *Run performance test* typically shows about 9 tokens/s
-for Qwen3 4B and 5 tokens/s for Qwen3 8B, with "CPU only (no GPU used)". Each request
+for Qwen3 4B and 5 tokens/s for Qwen3 8B, with "CPU only (no GPU used)". EuroLLM 9B is a larger
+model, so expect it to be somewhat slower than Qwen3 8B (estimated, not yet measured). Each request
 has two parts:
 
 1. **Reading** the instructions and your message. LinguaLocal keeps the instructions
@@ -151,7 +168,7 @@ With **Load the model in advance** enabled, the needed model is loaded and the i
 are pre-processed in the background: at start-up, when you change model, language or tone,
 and when you return to the window. A request you start always takes priority over this
 background work. The trade-off is that Ollama starts as soon as LinguaLocal opens and keeps
-one model in memory (about 3 GB for 4B, 5.5 GB for 8B) for 30 minutes after the last use.
+one model in memory (about 3 GB for Qwen3 4B, 5.5 GB for Qwen3 8B, an estimated 7–8 GB for EuroLLM 9B) for 30 minutes after the last use.
 
 After each request the status bar shows where the time went, for example
 `Done in 21.4 s • 2 model calls • load 0.0 s, reading 6.1 s, writing 13.9 s`. More than one
@@ -160,7 +177,7 @@ model call means the original was corrected first, or an attempt was rejected an
 Other ways to make it faster:
 
 - Turn off *Correct spelling and grammar of the original* for carefully written text.
-- Use Qwen3 4B. It is roughly twice as fast as 8B on CPU.
+- Install and select Qwen3 4B (see [Models](#models)). It is roughly twice as fast as Qwen3 8B on CPU.
 - Split long messages. Generation time grows with the length of the answer.
 - An identical request (same text, language, tone and model) is answered instantly from memory.
 - GPU use is decided by Ollama. A supported NVIDIA or AMD GPU with enough memory gives
@@ -170,9 +187,9 @@ Other ways to make it faster:
 
 | Button | What it does |
 |---|---|
-| Test languages | Re-runs the six setup tests on both models and updates the routing |
-| Check installation | Shows the Ollama version, the enabled models per language, and what is loaded |
-| Run performance test | Loads each model cold, then times the same Spanish translation: load time, time to first text, total time, reading and writing speed, and GPU use |
+| Test languages | Re-runs the six setup tests on every installed model and updates the routing |
+| Check installation | Shows the Ollama version, which models are installed, the enabled models per language, and what is loaded |
+| Run performance test | Loads each installed model cold, then times the same Spanish translation: load time, time to first text, total time, reading and writing speed, and GPU use |
 
 The test report is `%LOCALAPPDATA%\LinguaLocal4\translation-checks-5.0.txt`. It covers only the
 fixed test messages, and the tone checks are heuristic. Review it for meaning and register.
@@ -181,10 +198,10 @@ fixed test messages, and the tone checks are heuristic. Review it for meaning an
 
 - Only one model is loaded at a time. Setup sets `OLLAMA_MAX_LOADED_MODELS=1` for your Windows user.
   This also affects other Ollama clients in your account. Restart Windows once if Ollama was already running.
-- When switching models, LinguaLocal unloads the other Qwen3 model first. It never unloads
+- When switching models, LinguaLocal unloads its previous model first. It never unloads
   models it does not use.
-- **X**, Alt+F4 and tray **Quit** unload both Qwen3 models and close the app. Minimize keeps the session.
-  This can affect another client using the same Qwen3 model.
+- **X**, Alt+F4 and tray **Quit** unload LinguaLocal's models and close the app. Minimize keeps the session.
+  This can affect another client using the same model.
 - An Ollama server started by LinguaLocal is stopped on exit. An Ollama server that was already
   running stays running.
 - A forced termination, a crash or shutting Windows down can skip this clean-up. Model files are never deleted.
@@ -196,7 +213,9 @@ fixed test messages, and the tone checks are heuristic. Review it for meaning an
 | "Already running" | Look in the system tray, or wait a few seconds for the previous window to finish closing |
 | "Another LinguaLocal process is using Ollama" | Wait for the other window or the setup tests to finish |
 | "Another Ollama model is loaded: <name>" | Close the program that uses that model, or run `ollama stop <name>`. During setup you are asked whether to unload it |
-| A language shows "Blocked • see Diagnostics" | Run *Diagnostics → Test languages*. Both models failed the tests for it |
+| "No translation model is installed" | Run `Install.cmd` again. It downloads EuroLLM 9B |
+| A model is missing from the **Model** list | It is not installed. See [Models](#models) |
+| A language shows "Blocked • see Diagnostics" | Run *Diagnostics → Test languages*. Every installed model failed the tests for it |
 | "Ollama not found" | Run `Install.cmd` again |
 | Setup failed | Read `install-error50.txt` and `validation-error50.txt` in `%LOCALAPPDATA%\LinguaLocal4`, then run `Install.cmd` again. Only `complete50.txt` confirms a completed setup |
 | "The saved texts file was damaged" | A damaged `library.sqlite` was renamed to `library.sqlite.damaged-<date>` and a new one created |
@@ -214,4 +233,4 @@ fixed test messages, and the tone checks are heuristic. Review it for meaning an
    "(not set)"), then sign out.
 
 Python, Ollama and the models are shared with other programs, so they are left in place.
-Remove them separately if you no longer need them (`ollama rm qwen3:4b qwen3:8b`).
+Remove them separately if you no longer need them (`ollama list` shows them; for example `ollama rm hf.co/mradermacher/EuroLLM-9B-Instruct-2512-GGUF:Q5_K_M`, `ollama rm qwen3:4b`).

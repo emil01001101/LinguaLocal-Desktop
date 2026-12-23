@@ -5,7 +5,7 @@
 `compose()`) against a real Ollama server on `127.0.0.1:11434`.
 
 ```
-python eval/run_eval.py                       # qwen3:4b and qwen3:8b
+python eval/run_eval.py                       # every installed model of the app
 python eval/run_eval.py qwen3:4b --limit 10   # quick try
 python eval/run_eval.py --category negation --category deadlines
 python eval/run_eval.py --judge               # add meaning scores from a local judge model
@@ -21,7 +21,7 @@ hours on a CPU. Finished cases are saved after each one, so Ctrl+C keeps them.
 
 - Only `127.0.0.1:11434` is contacted. Nothing is downloaded, and Ollama "cloud" models are refused.
 - If a model of another program is loaded, the run stops. It is never unloaded.
-- One model is loaded at a time, always with `num_ctx=4096`. At the end, only the models the
+- One model is loaded at a time, always with its registry `num_ctx` (4096). At the end, only the models the
   run loaded are unloaded.
 - The correction step runs for Romanian sources. The app also corrects received messages;
   `--correct-all` does that too.
@@ -29,6 +29,10 @@ hours on a CPU. Finished cases are saved after each one, so Ctrl+C keeps them.
   installed Qwen3, choose another with `--judge-model`) after all translations, and scores
   meaning 0 (wrong), 1 (partial) or 2 (correct). Rejected cases have no output and are not scored.
   A small model judging itself is not reliable; the report says when the judge is the evaluated model.
+
+Models outside the app's registry can be evaluated too. Another size or quantization of a
+registry model uses the same switches (`/no_think` and `think=False` for Qwen3 only). For any other
+model, only `think=False` is sent.
 
 ## Case format
 
