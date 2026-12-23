@@ -47,7 +47,7 @@ formal='¿Podría enviarme los documentos antes del viernes, por favor?'
 w.src.setPlainText(src);w.cfg.update(history=True,auto=True)
 responses.extend([src,natural]);run('write')
 assert len(calls)==2 and w.out.toPlainText()==natural and app.clipboard().text()==natural
-assert calls[0]['model']==E.DEFAULT and 'think' not in calls[0] and 'Spanish (Spain)' in prompt(calls[0])
+assert calls[0]['model']==E.DEFAULT and calls[0]['think'] is False and 'Spanish (Spain)' in prompt(calls[0])
 assert calls[1]['options']['num_predict']>calls[0]['options']['num_predict']
 def reject():
     E.memory.clear()
@@ -76,7 +76,7 @@ responses.append('Mulțumesc pentru informații.');run('check')
 assert w.back.toPlainText()=='Mulțumesc pentru informații.'
 w.save(w.answer);assert len(w.rows)==1
 w.flags['dark'].setChecked(True);w.apply()
-run('info');responses.extend([E.TEST,formal,'cut',formal,formal]);run('bench');assert w.log.toPlainText().count('Spanish verified')==3 and w.log.toPlainText().count('Load ')==3
+run('info');responses.extend([E.TEST,formal,'cut',formal,formal,formal]);run('bench');assert w.log.toPlainText().count('Spanish verified')==len(E.tags()) and w.log.toPlainText().count('Load ')==len(E.tags())
 good=[natural,'¿Podría confirmar si los documentos pueden llegar antes del viernes? Gracias.','Envíame los documentos antes del viernes, por favor.',formal,'I cannot come on Friday.','Ens veiem divendres al matí.']
 # Captured regressions: simulated responses, native language detector, actual GUI
 w.model.setCurrentIndex(0);w.tabs.setCurrentIndex(0);w.tone.setCurrentText('Natural')
@@ -102,16 +102,16 @@ for name,week in E.DAYS.items():
 E.check_calendar('Am lucrat trei luni.','I worked for three months.','English')
 print('PASS: 112 weekday pairs, 112 incorrect pairs, reported regression cases')
 
-# Models are tested in registry order: EuroLLM 9B, Qwen3 4B, Qwen3 8B.
-responses.extend(good*3);E.validate()
+# Models are tested in registry order.
+responses.extend(good*4);E.validate()
 assert not loaded
-bad=good.copy();bad[2]=formal;responses.extend(good+bad+bad)
+bad=good.copy();bad[2]=formal;responses.extend(good+bad*3)
 E.validate()
 assert E.available()['Spanish']==[E.DEFAULT]
 assert not responses and not loaded
 wrong_day='Ens veiem dimecres al matí.'
 partial=good[:-1]+[wrong_day,wrong_day]
-responses.extend(partial*2+good)
+responses.extend(partial+good+partial*2)
 run('quality')
 assert E.available()['Catalan']==['qwen3:8b']
 assert E.choose(E.DEFAULT,'English (UK)')==E.DEFAULT
@@ -124,12 +124,12 @@ assert calls[-1]['model']=='qwen3:8b' and w.out.toPlainText()==good[-1]
 w.reset();w.received.setPlainText('Bon dia');w.idea.setPlainText('Mulțumesc')
 responses.extend(['Bună ziua','Moltes gràcies per la informació.']);run('reply')
 assert calls[-1]['model']=='qwen3:8b' and w.answer.toPlainText()=='Moltes gràcies per la informació.'
-responses.extend(partial*3);E.validate()
+responses.extend(partial*4);E.validate()
 assert E.available()['Catalan']==[]
 n=len(calls);reject();assert len(calls)==n
 w.target.setCurrentText('Spanish (Spain)');w.src.setPlainText(src);run('write')
 assert calls[-1]['model']==E.DEFAULT
-responses.extend(good*3);run('quality')
+responses.extend(good*4);run('quality')
 assert E.choose(E.DEFAULT,'Catalan')==E.DEFAULT and not loaded
 print('PASS: default model fails Catalan, 8B routing, incoming reply, all fail, Spanish stays on the default, recovery')
 loaded.add('qwen3:8b')

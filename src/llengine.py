@@ -14,12 +14,14 @@ CONTEXT=4096
 #   json_support   the model reliably follows a JSON schema (Ollama's "format" field)
 #   disk_gib       free space needed to download it
 REGISTRY=[
-    dict(name='EuroLLM 9B',tag='hf.co/mradermacher/EuroLLM-9B-Instruct-2512-GGUF:Q5_K_M',
-         num_ctx=CONTEXT,think_mode=None,prompt_suffix='',json_support=True,disk_gib=9),
     dict(name='Qwen3 4B',tag='qwen3:4b',
          num_ctx=CONTEXT,think_mode=False,prompt_suffix='/no_think',json_support=True,disk_gib=5),
     dict(name='Qwen3 8B',tag='qwen3:8b',
-         num_ctx=CONTEXT,think_mode=False,prompt_suffix='/no_think',json_support=True,disk_gib=8)]
+         num_ctx=CONTEXT,think_mode=False,prompt_suffix='/no_think',json_support=True,disk_gib=8),
+    dict(name='Qwen3 14B',tag='qwen3:14b',
+         num_ctx=CONTEXT,think_mode=False,prompt_suffix='/no_think',json_support=True,disk_gib=12),
+    dict(name='Gemma 4 12B',tag='gemma4:12b',
+         num_ctx=CONTEXT,think_mode=False,prompt_suffix='',json_support=True,disk_gib=10)]
 DEFAULT=REGISTRY[0]['tag']
 present=None                    # installed models as last reported by Ollama; None = not asked yet
 def tags():return [m['tag'] for m in REGISTRY]

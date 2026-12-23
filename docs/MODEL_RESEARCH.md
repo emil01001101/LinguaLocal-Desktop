@@ -3,8 +3,12 @@
 Research date: 2026-12-23. Scope: Romanian ⇄ Spanish / English / Catalan, CPU only, 16 GB RAM,
 Ollama, JSON-schema output, one model loaded at a time, `num_ctx=4096`.
 
-> **Decision (5.3.0):** the project owner chose EuroLLM 9B Instruct 2512 (Q5_K_M) as the default model,
-> without waiting for an evaluation. The text below is the research as written before that decision.
+> **Decision (5.3.0):** EuroLLM 9B Instruct 2512 (Q5_K_M) was tried as the default and dropped. In the setup
+> tests on the target PC it failed Spanish: it added a question to a statement and returned Romanian text
+> instead of a translation. Qwen3 4B stays the default. For PCs with 24 GB of RAM, Qwen3 14B and Gemma 4 12B
+> were added as optional models; neither has been tested on real messages yet. TranslateGemma was not added:
+> it needs a fixed translation-only prompt, so it cannot follow tones, replies or the correction step.
+> The text below is the research as written before these decisions, for 16 GB of RAM.
 
 **No default changes follow from this document.** Nothing here was run on the target PC. Only the
 evaluation set can decide whether a candidate beats Qwen3.

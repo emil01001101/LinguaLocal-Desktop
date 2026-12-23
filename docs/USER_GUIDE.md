@@ -102,20 +102,24 @@ heuristic: they do not prove that a translation is right.
 
 | Model | Installed by setup | Notes |
 |---|---|---|
-| EuroLLM 9B | Yes, the default | Made for European languages, including Romanian and Catalan. 6.5 GB download |
-| Qwen3 4B | No | The smallest and fastest. For PCs with 8 GB of RAM |
-| Qwen3 8B | No | A second opinion |
+| Qwen3 4B | Yes, the default | The smallest and fastest. Works on PCs with 8 GB of RAM |
+| Qwen3 8B | No | A second opinion. For 16 GB of RAM |
+| Qwen3 14B | No | Larger, about 9.3 GB download. For 24 GB of RAM |
+| Gemma 4 12B | No | Larger, about 8 GB download. For 24 GB of RAM |
 
-The **Model** list shows only installed models. To add one, run `ollama pull qwen3:4b` or
-`ollama pull qwen3:8b` in a terminal, then **Diagnostics → Test languages**. Models you
+The **Model** list shows only installed models. To add one, run `ollama pull qwen3:8b`,
+`ollama pull qwen3:14b` or `ollama pull gemma4:12b` in a terminal, then **Diagnostics → Test languages**. Models you
 already had from an earlier version are kept and stay available.
 
-The first launch selects EuroLLM 9B. After that, the model you choose is remembered. If it is
+The first launch selects Qwen3 4B. After that, the model you choose is remembered. If it is
 missing, the first installed model is used until it is back.
 
-**PCs with 8 GB of RAM:** EuroLLM 9B may not fit in memory. Run `ollama pull qwen3:4b`, then
-`Install.cmd` again (or *Test languages*), and choose Qwen3 4B in the list. A model that cannot
-run fails its tests, and the others are still tested and used.
+**Graphics card:** Ollama detects a supported GPU, dedicated or integrated, and uses it
+automatically. A model that does not fit in video memory is split between the GPU and the CPU.
+Without a supported GPU the model runs on the CPU, where the two larger models are slow.
+*Diagnostics* shows how much of the loaded model is on the GPU.
+
+A model that cannot run on your PC fails its tests, and the others are still tested and used.
 
 ## Model routing
 
@@ -160,8 +164,8 @@ Click **Apply preferences** to save.
 ## Performance
 
 On a PC without a supported GPU, *Run performance test* typically shows about 9 tokens/s
-for Qwen3 4B and 5 tokens/s for Qwen3 8B, with "CPU only (no GPU used)". EuroLLM 9B is a larger
-model, so expect it to be somewhat slower than Qwen3 8B (estimated, not yet measured). Each request
+for Qwen3 4B and 5 tokens/s for Qwen3 8B, with "CPU only (no GPU used)". Qwen3 14B and
+Gemma 4 12B are larger, so expect about 3 tokens/s on a CPU (estimated, not measured). Each request
 has two parts:
 
 1. **Reading** the instructions and your message. LinguaLocal keeps the instructions
@@ -173,7 +177,7 @@ With **Load the model in advance** enabled, the needed model is loaded and the i
 are pre-processed in the background: at start-up, when you change model, language or tone,
 and when you return to the window. A request you start always takes priority over this
 background work. The trade-off is that Ollama starts as soon as LinguaLocal opens and keeps
-one model in memory (about 3 GB for Qwen3 4B, 5.5 GB for Qwen3 8B, an estimated 7–8 GB for EuroLLM 9B) for 30 minutes after the last use.
+one model in memory (about 3 GB for Qwen3 4B, 5.5 GB for Qwen3 8B, an estimated 8–11 GB for Qwen3 14B and Gemma 4 12B) for 30 minutes after the last use.
 
 After each request the status bar shows where the time went, for example
 `Done in 21.4 s • 2 model calls • load 0.0 s, reading 6.1 s, writing 13.9 s`. More than one
@@ -218,7 +222,7 @@ fixed test messages, and the tone checks are heuristic. Review it for meaning an
 | "Already running" | Look in the system tray, or wait a few seconds for the previous window to finish closing |
 | "Another LinguaLocal process is using Ollama" | Wait for the other window or the setup tests to finish |
 | "Another Ollama model is loaded: <name>" | Close the program that uses that model, or run `ollama stop <name>`. During setup you are asked whether to unload it |
-| "No translation model is installed" | Run `Install.cmd` again. It downloads EuroLLM 9B |
+| "No translation model is installed" | Run `Install.cmd` again. It downloads Qwen3 4B |
 | A model is missing from the **Model** list | It is not installed. See [Models](#models) |
 | A language shows "Blocked • see Diagnostics" | Run *Diagnostics → Test languages*. Every installed model failed the tests for it. You can also install another one (see [Models](#models)) |
 | "model requires more system memory" | Close other programs, or install and choose Qwen3 4B (see [Models](#models)) |
@@ -239,4 +243,4 @@ fixed test messages, and the tone checks are heuristic. Review it for meaning an
    "(not set)"), then sign out.
 
 Python, Ollama and the models are shared with other programs, so they are left in place.
-Remove them separately if you no longer need them (`ollama list` shows them; for example `ollama rm hf.co/mradermacher/EuroLLM-9B-Instruct-2512-GGUF:Q5_K_M`, `ollama rm qwen3:4b`).
+Remove them separately if you no longer need them (`ollama list` shows them; for example `ollama rm qwen3:4b`).

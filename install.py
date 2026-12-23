@@ -44,7 +44,7 @@ def setup():
     run(*pip,'check')
     if not exe.exists():raise RuntimeError('Windows launcher is missing.')
     run(py,'-I','-c','import llwindow; llwindow.smoke()')
-    print('[3/5] Checking local server and the EuroLLM 9B download...',flush=True)
+    print('[3/5] Checking local server and the Qwen3 4B download...',flush=True)
     print('[4/5] Testing translation and tone with every installed model...',flush=True)
     result=sp.run([str(py),'-I','-X','utf8','-c','import llengine; llengine.prepare()'],stderr=sp.PIPE,encoding='utf-8',errors='replace')
     if result.returncode:

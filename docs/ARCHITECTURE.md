@@ -60,10 +60,10 @@ and the first item in the window's list. To add a model, add an entry.
 
 | Model | `think_mode` | `prompt_suffix` |
 |---|---|---|
-| EuroLLM 9B (default) | `None` | none |
-| Qwen3 4B, Qwen3 8B | `False` | `/no_think` |
+| Qwen3 4B (default), Qwen3 8B, Qwen3 14B | `False` | `/no_think` |
+| Gemma 4 12B | `False` | none |
 
-`think` and `/no_think` are specific to Qwen3 and are never sent to EuroLLM. `chat_body()` is the
+`/no_think` is specific to Qwen3 and is never sent to Gemma. `chat_body()` is the
 only place that applies these fields, so every request and the primed prompt agree.
 
 `installed()` asks Ollama which models exist. `usable()` is the registry without the missing

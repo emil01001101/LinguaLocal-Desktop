@@ -19,7 +19,7 @@ assert R.found("*n't",'I can’t') and R.found('?','¿Vienes?') and R.found('Șe
 print('PASS: 200 cases are complete and consistent with the checks')
 
 # ---- the runner
-TAGS=[{'name':E.DEFAULT,'size':6},{'name':'qwen3:4b','size':3},{'name':'qwen3:8b','size':5},{'name':'qwen3:14b','size':9},
+TAGS=[{'name':name,'size':size} for name,size in zip(E.tags(),(3,5,9,8))]+[{'name':'qwen3:32b','size':20},
       {'name':'qwen3:480b-cloud','size':99},{'name':'gemma3:4b','size':4}]
 loaded=set();posts=[];intrude=[]
 chosen=[next(c for c in cases if c['source']==s and c['target']==t) for s,t in (
@@ -39,7 +39,7 @@ class Server(BaseHTTPRequestHandler):
         loaded.add(name)
         if 'messages' in data:      # Qwen3's switches never reach another model
             qwen=name.startswith('qwen3:')
-            assert ('think' in data)==qwen and ('/no_think' in data['messages'][0]['content'])==qwen,data
+            assert data['think'] is False and ('/no_think' in data['messages'][0]['content'])==qwen,data
         if 'messages' not in data:return self.reply(b'{}')
         keys=list(data['format']['properties']);user=data['messages'][1]['content']
         if keys[0]=='score':
@@ -75,11 +75,11 @@ print('PASS: pipeline, anchors, timing, memory; judge off by default; models unl
 
 posts.clear();code,text=run('qwen3:4b','--judge',out='judged');assert code==0,text
 report=reports('judged')['qwen3:4b']
-assert report['judge']=={'model':'qwen3:14b','same_as_evaluated':False},report['judge']
+assert report['judge']=={'model':'qwen3:32b','same_as_evaluated':False},report['judge']
 assert report['results'][2]['judge']['score']==2 and report['summary']['judge_mean']==2 and not loaded
-assert 'qwen3:14b' not in E.tags()
+assert 'qwen3:32b' not in E.tags()
 # another size or quantization of a known model keeps its switches; an unknown model gets no /no_think
-assert R.settings('qwen3:14b')['prompt_suffix']=='/no_think' and R.settings(E.DEFAULT.replace('Q5_K_M','Q4_K_M'))['think_mode'] is None
+assert R.settings('qwen3:32b')['prompt_suffix']=='/no_think' and R.settings('gemma4:12b-it-qat')['prompt_suffix']==''
 assert R.settings('gemma3:4b')['prompt_suffix']=='' and R.settings('gemma3:4b')['think_mode'] is False
 print('PASS: judge is the largest local Qwen3, never a cloud model')
 
@@ -88,8 +88,8 @@ assert code==3 and 'gemma3:4b' in text and loaded=={'gemma3:4b'} and not posts,t
 loaded.clear();intrude.append('gemma3:4b');code,text=run('qwen3:4b',out='intruded')
 assert code==3 and loaded=={'gemma3:4b'},(code,text,loaded)
 assert not any(p['model']=='gemma3:4b' for p in posts)
-loaded.clear();loaded.add('qwen3:14b');code,text=run('qwen3:14b',out='held')
-assert code==3 and loaded=={'qwen3:14b'},text
+loaded.clear();loaded.add('qwen3:32b');code,text=run('qwen3:32b',out='held')
+assert code==3 and loaded=={'qwen3:32b'},text
 loaded.clear();posts.clear();code,text=run('qwen3:480b-cloud',out='cloud')
 assert code==2 and not posts,text
 server.shutdown();server.server_close()
