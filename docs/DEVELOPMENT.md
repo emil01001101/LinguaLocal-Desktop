@@ -38,6 +38,7 @@ are expected: some checks feed deliberately wrong translations to the test routi
 | `check_accuracy.py` | Numbers, currencies, links, false rejections, damaged files, Stop, unsure language detection |
 | `check_performance.py` | Preloading, prompt priming, result reuse, one model per conversation, abortable loads, the context budget |
 | `check_core.py` | Weekday matrix, the setup test routine and routing, model switching, closing and unloading |
+| `check_eval.py` | The evaluation cases and `eval/run_eval.py` (see [eval/README.md](../eval/README.md) for real-model runs) |
 
 `check_performance.py` accepts a source folder as an argument, so you can compare versions:
 `python tests/check_performance.py path/to/other/src`.
