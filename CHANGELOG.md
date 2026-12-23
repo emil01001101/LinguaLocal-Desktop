@@ -1,5 +1,17 @@
 # Changelog
 
+## 5.1.1 — 2026-12-23
+
+Reported: *Buna david azi dimineata nu am putut iesi din garaj asa c ao sa merg pamien pala la
+brutarie ca sa iau paine* was not corrected. Qwen3 4B changed the negation while correcting, the
+guard rightly rejected that, and the uncorrected text was translated.
+
+- A rejected correction is retried once, with the reason and the rejected proposal.
+- If it is still rejected, the warning shows what the model proposed (hover over the status bar).
+- The Romanian proofreading prompt explains phone-typing errors and includes four examples.
+- *nam*, *nau*, *nai*… typed without a hyphen count as negations, so *nam* → *n-am* is accepted.
+- More precise rejection reasons (e.g. "the message has 1 negation, the correction has 0").
+
 ## 5.1.0 — 2026-12-23
 
 Reported case: *buna dimineataa, azi nu venim la cafea ca e prea frig afara si inauntru e prea

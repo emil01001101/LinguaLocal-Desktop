@@ -281,14 +281,15 @@ def check_calendar(src,out,dest):
             better={'Spanish':'antes del / para el','English':'by','Catalan':'abans de / per al'}[dest]
             raise ValueError('A deadline became "until". Use '+better+' '+DAYS[dest][wk[0]]+'.')
 
+GLUED={'nam','nai','nau','nar','nas','nati','neam'}
 NEGATION={
-    'Romanian':{'nu','n','nici','niciodata','nimeni','nimic','niciun','nicio','niciunul','deloc','fara'},
+    'Romanian':GLUED|{'nu','n','nici','niciodata','nimeni','nimic','niciun','nicio','niciunul','deloc','fara'},
     'English':{'not','no','never','nobody','nothing','none','neither','nor','cannot','t','without','unable','nowhere'},
     'Spanish':{'no','nunca','jamas','nadie','nada','ni','tampoco','ningun','ninguno','ninguna','sin'},
     'Catalan':{'no','mai','ningu','res','ni','cap','tampoc','sense','gens'}}
 ASKING={'rog','please','favor','plau','poti','puteti','putea','puteai','vrei','vreti','doriti','would','could','can'}
 EMOJI=re.compile('[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B50\u2B55]')
-CORE={'Romanian':{'nu','n'},'Spanish':{'no'},'Catalan':{'no'},'English':{'not','t','no','never','cannot'}}
+CORE={'Romanian':{'nu','n'}|GLUED,'Spanish':{'no'},'Catalan':{'no'},'English':{'not','t','no','never','cannot'}}
 def core(text,lang):return sum(1 for w in words(text) if w in CORE.get(lang,()))
 def negations(text,lang):
     return sum(1 for w in words(text) if w in NEGATION.get(lang,()))
@@ -439,8 +440,22 @@ def timing(d=None,total=None):
         for key,name in (('load','load_duration'),('read','prompt_eval_duration'),('write','eval_duration')):
             total[key]+=d.get(name,0)/1e9
     return total
-PROOFREAD='Proofread a {lang} message. Fix spelling, typos, missing diacritics, punctuation and grammar so that it reads as correct, natural {lang}. Keep the same language. Do not translate. Keep the meaning exactly: the same statements, negations, questions, names, numbers, dates, links and tone. Do not add, remove, answer or explain anything. If it is already correct, return it unchanged. /no_think'
-def proofread_prompt(lang):return PROOFREAD.format(lang=lang or 'the original language')
+PROOFREAD=('Proofread a {lang} message written quickly on a phone. Fix spelling, typos, missing diacritics, '
+    'capitalization, punctuation and grammar so that it reads as correct, natural {lang}. Typing errors often glue '
+    'or split words and swap letters: restore the intended words from context. Keep the same language. Do not translate. '
+    'Keep the meaning exactly: the same statements, questions, names, numbers, dates, links and tone. '
+    'Keep every negation exactly as written: never add or remove one. Do not add, remove, answer or explain anything. '
+    'If it is already correct, return it unchanged.')
+# Examples teach the typical phone-typing errors. They are part of the fixed prompt, so they are cached.
+EXAMPLES={'Romanian':[
+    ('mam dus ieri la magazin dar nu era deschs','M-am dus ieri la magazin, dar nu era deschis.'),
+    ('vin mai tarziu ca am treaba nu ma astepta la masa','Vin mai târziu, că am treabă. Nu mă aștepta la masă.'),
+    ('ieri sa vazut cu maria si a zis c ao suna pe mama','Ieri s-a văzut cu Maria și a zis că o sună pe mama.'),
+    ('mi e foame da nam timp sa mananc acm pnaa diseara','Mi-e foame, dar n-am timp să mănânc acum, până diseară.')]}
+def proofread_prompt(lang):
+    text=PROOFREAD.format(lang=lang or 'the original language')
+    for wrong,right in EXAMPLES.get(lang,[]):text+='\nExample: '+json.dumps({'message':wrong},ensure_ascii=False)+' -> '+json.dumps({'corrected':right},ensure_ascii=False)
+    return text+' /no_think'
 def check_correction(src,out,lang):
     """A correction may fix the form, never the meaning."""
     if not isinstance(out,str) or not out.strip():raise ValueError('empty correction')
@@ -452,8 +467,8 @@ def check_correction(src,out,lang):
     # Negative concord ("nu e nicio problemă", "no hay nada") may add words such as nicio/nada,
     # so compare the core negators and whether the text is negative at all.
     if lang and (core(src,lang)!=core(out,lang) or bool(negations(src,lang))!=bool(negations(out,lang))):
-        raise ValueError('negation changed')
-    if src.count('?')!=out.count('?'):raise ValueError('question form changed')
+        raise ValueError(f'negation changed: the message has {core(src,lang)} negation(s) such as "nu", the correction has {core(out,lang)}')
+    if src.count('?')!=out.count('?'):raise ValueError('question form changed: keep it '+('a question' if '?' in src else 'a statement'))
     if difflib.SequenceMatcher(None,norm(src),norm(out),autojunk=False).ratio()<0.6:raise ValueError('rewritten too much')
 corrections=OrderedDict()
 def correct(model,text,lang=None):
@@ -465,17 +480,27 @@ def correct(model,text,lang=None):
         corrections.move_to_end(key);result=corrections[key]
         return result[0],list(result[1]),dict(result[2],reused=True)
     schema=dict(type='object',properties={'corrected':dict(type='string')},required=['corrected'],additionalProperties=False)
-    body=chat_body(model,proofread_prompt(lang),text);body['format']=schema
-    body['options']['num_predict']=min(MAX_OUTPUT,len(text)//2+96)
-    stats={'timing':timing(),'attempts':1,'reused':False,'warnings':[]}
-    try:
-        out,d=api('chat',body,lambda part:None)
-        stats['timing']=timing(d)
-        fixed=json.loads(out).get('corrected','').strip()
-        check_correction(text,fixed,lang)
-        result=(fixed,[])
-    except (ValueError,AttributeError) as err:
-        result=(text,['original used without correction ('+str(err)[:80]+')'])
+    system=proofread_prompt(lang);message=json.dumps({'message':text},ensure_ascii=False)
+    stats={'timing':timing(),'attempts':0,'reused':False,'warnings':[]}
+    result=None;problem=proposal=''
+    for attempt in range(2):
+        # A rejected correction is retried once with the reason, after the fixed prompt.
+        user=message if not attempt else 'Your previous correction was rejected: '+problem+'. Previous correction: '+json.dumps(proposal,ensure_ascii=False)+'. Correct the message again.\n'+message
+        body=chat_body(model,system,user,attempt);body['format']=schema
+        body['options']['num_predict']=min(MAX_OUTPUT,len(text)//2+96)
+        stats['attempts']+=1
+        try:
+            out,d=api('chat',body,lambda part:None)
+            stats['timing']=timing(d,stats['timing'])
+            obj=json.loads(out)
+            proposal=(obj.get('corrected','') if isinstance(obj,dict) else '').strip()
+            check_correction(text,proposal,lang)
+            result=(proposal,[]);break
+        except (ValueError,AttributeError) as err:
+            problem=str(err)[:200]
+    if result is None:
+        shown=(' Model proposed: '+json.dumps(proposal[:160],ensure_ascii=False)) if proposal else ''
+        result=(text,['original used without correction ('+problem+').'+shown])
     corrections[key]=(result[0],result[1],stats)
     while len(corrections)>100:corrections.popitem(last=False)
     return result[0],list(result[1]),stats

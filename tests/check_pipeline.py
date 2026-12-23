@@ -71,7 +71,7 @@ assert w.cfg.get('correct',True) and w.flags['correct'].isChecked()     # on by 
 w.src.setPlainText(typo)
 queue['corrected']=[fixed];queue['final']=[bad,good];run('write')
 assert [k for k,*_ in seen]==['corrected','final_spanish','final_spanish']
-assert 'Romanian' in seen[0][1] and seen[0][2]==typo                    # step 2 knows the language
+assert 'Romanian' in seen[0][1] and json.loads(seen[0][2])=={'message':typo}                   # step 2 knows the language
 assert fixed in seen[1][2] and typo not in seen[1][2]                   # step 3 gets the corrected text
 assert 'Buenos días' in seen[1][2] and 'Negation lost' in seen[2][2]
 assert w.fixed.toPlainText()==fixed and w.out.toPlainText()==good
@@ -83,8 +83,8 @@ queue['final']=["Good morning, we're not coming for coffee today, because it's t
 assert [k for k,*_ in seen]==['final_english']
 # a correction that changes the meaning is ignored: the original is translated, with a note
 E.memory.clear();E.corrections.clear();seen.clear();w.src.setPlainText(typo)
-queue['corrected']=['Bună dimineața, azi venim la cafea.'];queue['final']=["Good morning, we're not coming for coffee today, because it's too cold outside and too warm inside."]
-run('write');assert typo in seen[1][2] and w.fixed.toPlainText()==typo and 'VERIFY' in w.status.text() and 'without correction' in w.status.text()
+queue['corrected']=['Bună dimineața, azi venim la cafea.']*2;queue['final']=["Good morning, we're not coming for coffee today, because it's too cold outside and too warm inside."]
+run('write');assert [k for k,*_ in seen]==['corrected','corrected','final_english'] and typo in seen[2][2] and w.fixed.toPlainText()==typo and 'VERIFY' in w.status.text() and 'without correction' in w.status.text()
 # "Same language" needs no extra step; correction can be turned off
 seen.clear();w.target.setCurrentText('Same language');queue['final']=[fixed];run('write');assert [k for k,*_ in seen]==['rewritten']
 w.flags['correct'].setChecked(False);w.apply();assert w.cfg['correct'] is False
@@ -102,5 +102,27 @@ run('reply')
 assert [k for k,*_ in seen]==['corrected','final_romanian','corrected','final_spanish'],seen
 assert 'Spanish' in seen[0][1] and 'Romanian' in seen[2][1]
 assert 'semana que viene' in w.answer.toPlainText() and 'Nu e nicio problemă' in seen[3][2]
-w.close();server.shutdown()
 print('PASS: incoming message and reply draft corrected first')
+
+# Reported in 5.1: Qwen3 4B changed the negation while correcting, so the uncorrected text was translated.
+david='Buna david azi dimineata nu am putut iesi din garaj asa c ao sa merg pamien pala la brutarie ca sa iau paine'
+expected='Bună, David! Azi-dimineață nu am putut ieși din garaj, așa că o să merg mâine până la brutărie ca să iau pâine.'
+spanish='¡Hola, David! Esta mañana no he podido salir del garaje, así que mañana iré a la panadería a comprar pan.'
+E.check_correction(david,expected,'Romanian')
+E.check_correction('nam putut veni','N-am putut veni.','Romanian')          # glued negation is still a negation
+for a,b in E.EXAMPLES['Romanian']:E.check_correction(a,b,'Romanian')       # the examples obey the guard
+w.tabs.setCurrentIndex(0);w.target.setCurrentText('Spanish (Spain)');seen.clear()
+w.src.setPlainText(david)
+dropped='Bună, David! Azi-dimineață am putut ieși din garaj, așa că o să merg mâine până la brutărie ca să iau pâine.'
+queue['corrected']=[dropped,expected];queue['final']=[spanish];run('write')
+assert [k for k,*_ in seen]==['corrected','corrected','final_spanish'],seen
+assert 'negation changed' in seen[1][2] and json.dumps(dropped,ensure_ascii=False) in seen[1][2]   # the retry says why
+assert seen[1][1]==seen[0][1]                                    # same fixed prompt: cache reuse
+assert w.fixed.toPlainText()==expected and expected in seen[2][2] and 'VERIFY' not in w.status.text()
+assert 'Example:' in seen[0][1] and 'phone' in seen[0][1]
+# both attempts rejected: the original is used and the proposal is shown to the user
+E.corrections.clear();E.memory.clear();seen.clear();w.src.setPlainText(david)
+queue['corrected']=[dropped,dropped];queue['final']=[spanish];run('write')
+assert w.fixed.toPlainText()==david and 'Model proposed' in w.status.toolTip() and 'Azi-dimineață am putut' in w.status.toolTip()
+w.close();server.shutdown()
+print('PASS: rejected correction is retried with the reason; proposal shown when it still fails')

@@ -60,7 +60,11 @@ with a JSON schema `{"corrected": "..."}` and its own fixed system prompt per la
 - the text is still in the same language;
 - the normalized text is at least 60% similar to the original (`difflib`).
 
-Otherwise the original is used and a warning is added. Corrections are cached in memory by
+A rejected correction is retried once: the user message (not the fixed prompt) carries the
+reason and the rejected proposal. If both are rejected, the original is used and the warning
+includes the last proposal. For Romanian, the fixed prompt includes four examples of phone-typing
+errors (glued and split words, swapped letters, missing diacritics, *nam* → *n-am*). Glued
+negations (*nam*, *nau*, *nai*…) count as negations. Corrections are cached in memory by
 (model, text, language). *Same language* targets skip the step, because the rewrite is already a correction.
 The setup tests (`validate()`) call `compose()` directly, so they measure translation only.
 

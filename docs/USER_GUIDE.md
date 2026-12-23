@@ -14,9 +14,10 @@ With **Correct spelling and grammar of the original** enabled (the default):
 1. **Detect** the language of the original.
 2. **Correct** the original in that language: spelling, missing diacritics, punctuation and
    grammar. The correction must keep the meaning. Negations, questions, numbers, weekdays and
-   links are compared with the original, and a correction that changes any of them, or rewrites
-   the text too much, is discarded. In that case the original is translated as it is and the
-   result is marked VERIFY.
+   links are compared with the original. A correction that changes any of them, or rewrites
+   the text too much, is rejected and the model tries once more, told what it changed. If the
+   second correction is also rejected, the original is translated as it is and the result is
+   marked VERIFY. Hover over the status bar to see what the model proposed.
 3. **Translate** the corrected text.
 
 The corrected text appears under the original, in *Corrected original • what was translated*.
