@@ -8,6 +8,7 @@ requires-python=">=3.12"
 dependencies=["lingua-language-detector==2.1.1","PySide6-Essentials==6.8.3","pywin32==310; sys_platform=='win32'"]
 description="Local, private translation and reply assistant for Windows, powered by Ollama"
 readme={text="See https://github.com/emil01001101/LinguaLocal-Desktop",content-type="text/plain"}
+license="MIT"
 [project.gui-scripts]
 LinguaLocal="llwindow:main"
 [tool.setuptools]

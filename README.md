@@ -82,4 +82,6 @@ diagnostics, troubleshooting and uninstallation.
 
 ## License
 
-No license has been chosen yet. Until one is added, all rights are reserved by the author.
+Open source under the [MIT License](LICENSE). Copyright (c) 2026 Emil M.
+
+The Qwen3 models and Ollama are separate projects with their own licenses.
