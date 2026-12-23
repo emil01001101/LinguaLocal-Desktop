@@ -1,10 +1,13 @@
 import sys,json,sqlite3,threading,time
-from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QComboBox,QPlainTextEdit,QTabWidget,QCheckBox,QListWidget,QSystemTrayIcon,QStyle,QMenu,QMessageBox)
+from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QComboBox,QPlainTextEdit,QTabWidget,QCheckBox,QListWidget,QSystemTrayIcon,QStyle,QMenu,QMessageBox,QTableWidget,QTableWidgetItem,QAbstractItemView,QHeaderView)
 from PySide6.QtGui import QKeySequence,QShortcut,QTextCursor,QIcon,QPixmap,QPainter,QColor,QFont
 from PySide6.QtCore import Qt,Signal,QTimer,QEvent
 import llengine as E
+import llbench as B
 LANG=['Spanish (Spain)','English (UK)','English (US)','Catalan (Catalonia)','Romanian','Same language']
 TONES=['Natural','Polite','Rephrase','Professional','Formal','Friendly / WhatsApp','Direct','Diplomatic','Firm but polite','Empathetic','Preserve original']
+LOCAL=('info','bench','quality','score','delete')     # work in Diagnostics that needs no message
+COLUMNS=['Model','Disk','Correct','Spanish','English','Catalan','Romanian','Seconds / message','Slowest','Load']
 
 def box(parent,vertical=False):
     lay=QVBoxLayout() if vertical else QHBoxLayout()
@@ -97,8 +100,15 @@ class Window(QMainWindow):
         self.notes.setPlainText(self.cfg.get('notes',''))
         p.addWidget(QLabel('Favorites, preferences and enabled history are stored unencrypted on this PC. Turning off history clears it.'))
         button(p,'Apply preferences',self.apply,True)
-        d=page('Diagnostics');r=box(d);button(r,'Test languages',lambda:self.start('quality'));button(r,'Check installation',lambda:self.start('info'));button(r,'Run performance test',lambda:self.start('bench'),True);r.addStretch()
-        self.log=field(d,'Local engine • 127.0.0.1:11434','Test every installed model on the same Romanian message. Models are unloaded after each test.');self.log.setReadOnly(True)
+        d=page('Diagnostics');r=box(d);button(r,'Test languages',lambda:self.start('quality'));button(r,'Check installation',lambda:self.start('info'));button(r,'Run performance test',lambda:self.start('bench'));button(r,'Full benchmark',lambda:self.start('score'),True);r.addStretch()
+        self.remove=button(r,'Delete selected model',self.delete_model);self.doomed=None
+        self.table=QTableWidget(0,len(COLUMNS));self.table.setHorizontalHeaderLabels(COLUMNS);self.table.setAccessibleName('Models')
+        self.table.verticalHeader().hide();self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows);self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents);self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.Stretch)
+        self.table.setFixedHeight(190);d.addWidget(self.table)
+        self.table.itemSelectionChanged.connect(self.can_delete);self.models_known.connect(self.show_table);self.show_table()
+        self.log=field(d,'Local engine • 127.0.0.1:11434','Full benchmark: 40 messages for every installed model, scored for correctness and timed. Use it to decide which models to delete.');self.log.setReadOnly(True)
         bottom=box(root);self.status=QLabel('Ready   •   Ctrl + Enter to generate   •   Local processing');self.status.setWordWrap(True);bottom.addWidget(self.status,1)
         self.stop=button(bottom,'Stop',self.cancel);self.stop.setEnabled(False)
         self.tray=QSystemTrayIcon(self.windowIcon(),self);menu=QMenu(self);menu.addAction('Open',self.restore);menu.addAction('Quit',self.close);self.tray.setContextMenu(menu)
@@ -189,6 +199,38 @@ class Window(QMainWindow):
         self.model.clear();self.fill_models();self.select_model(chosen)
         self.model.blockSignals(False)
         self.refresh_route();self.schedule_warm(False)
+    def show_table(self):
+        """Every model of the app, with its latest benchmark."""
+        if self.stopping:return
+        chosen=self.selected_model();results=B.load();have=E.usable() if E.present is not None else []
+        self.table.setRowCount(0)
+        for row,tag in enumerate(E.tags()):
+            size=E.sizes.get(tag,0);r=results.get(tag,{}) if tag in have or E.present is None else {}
+            cells=[E.label(tag),'?' if E.present is None else f'{size/1e9:.1f} GB' if size else 'Installed' if tag in have else 'Not installed']
+            if 'score' in r:
+                cells+=[f"{r['score']}%"]+[f"{r['languages'].get(k,0)}%" for k in B.LANGS]+[f"{r[k]:.1f} s" for k in ('seconds','slowest','load')]
+            else:cells+=['Cannot run' if r else 'Not tested' if tag in have else '']+['']*7
+            self.table.insertRow(row)
+            for column,text in enumerate(cells):
+                item=QTableWidgetItem(text);item.setData(Qt.UserRole,tag)
+                item.setToolTip(r['error'] if 'error' in r else 'Tested on '+str(r.get('date','')) if r else '')
+                self.table.setItem(row,column,item)
+            if tag==chosen:self.table.selectRow(row)
+        self.can_delete()
+    def selected_model(self):
+        items=self.table.selectedItems()
+        return items[0].data(Qt.UserRole) if items else None
+    def can_delete(self):
+        have=E.usable() if E.present is not None else []
+        self.remove.setEnabled(self.selected_model() in have and len(have)>1)
+        self.remove.setToolTip('Select an installed model. The last one cannot be deleted.')
+    def delete_model(self):
+        tag=self.selected_model()
+        if not tag or self.busy:return
+        size=E.sizes.get(tag,0)
+        question='Delete '+E.label(tag)+' from this PC?'+(f' This frees {size/1e9:.1f} GB.' if size else '')+'\n\nOther programs that use this Ollama model lose it too. To get it back: ollama pull '+tag
+        if QMessageBox.question(self,'Delete model',question,QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
+        self.doomed=tag;self.start('delete')
     def schedule_warm(self,swap):
         if not self.warm_enabled or self.busy or self.stopping or not self.cfg.get('preload',True):return
         self.warm_swap=swap or (self.warm_timer.isActive() and self.warm_swap)
@@ -260,6 +302,9 @@ class Window(QMainWindow):
         QTabWidget::pane {border:1px solid LINE;border-radius:6px;}
         QTabBar::tab {padding:10px 14px;border-bottom:3px solid transparent;}
         QTabBar::tab:selected {border-bottom:3px solid ACC;color:ACC;font-weight:600;}
+        QHeaderView::section {background:PAP;border:1px solid LINE;padding:5px;}
+        QTableWidget {background:PAP;border:1px solid LINE;gridline-color:LINE;}
+        QTableWidget::item:selected {background:#087667;color:white;}
         QListWidget::item {padding:7px;}
         QListWidget::item:selected {background:#087667;color:white;}
         QPushButton:disabled {color:#829496;}
@@ -301,11 +346,12 @@ class Window(QMainWindow):
         self.busy=state;self.stop.setEnabled(state)
         for w in [self.model,self.tone,self.tabs]:w.setEnabled(not state)
     def cancel(self):
-        self.job+=1;E.abort(self.cancel_event);self.clock.stop();self.lock(False);self.status.setText('Stopped. Generation was cancelled.')
+        self.job+=1;E.abort(self.cancel_event);self.clock.stop();self.lock(False);self.show_table();self.status.setText('Stopped. Generation was cancelled.')
     def handle(self,key,field,text):
         if key!=self.job:return
         if field in ('error','done'):
             self.clock.stop();self.lock(False);self.refresh_route()
+            if self.kind in LOCAL:self.show_table()
             if field=='done' and self.kind in ('write','reply','translate','check'):
                 if self.reused and all(self.reused):took='Reused the previous result'
                 else:
@@ -314,7 +360,7 @@ class Window(QMainWindow):
                     if any(s.values()):took+=f" • load {s['load']:.1f} s, reading {s['read']:.1f} s, writing {s['write']:.1f} s"
                 text=took+'. Check content before sending.'
             self.status.setText(text[:240])
-            if field=='done' and self.kind in ('bench','quality'):self.schedule_warm(False)
+            if field=='done' and self.kind in ('bench','quality','score','delete'):self.schedule_warm(False)
             if field=='done' and self.warnings:
                 # Doubtful results are shown, but never copied or stored automatically.
                 message='⚠ VERIFY before sending: '+'; '.join(dict.fromkeys(self.warnings))
@@ -341,11 +387,11 @@ class Window(QMainWindow):
         if self.busy or self.stopping:return
         s=(self.src if kind=='write' else self.answer if kind=='check' else self.received).toPlainText().strip()
         idea=self.idea.toPlainText().strip();language=self.lang.currentText()
-        if kind not in ('info','bench','quality') and (not s or len(s)>2200 or (kind=='reply' and len(idea)>600)):
+        if kind not in LOCAL and (not s or len(s)>2200 or (kind=='reply' and len(idea)>600)):
             self.status.setText(f'Enter 1–2200 characters (now {len(s)}). Limit your reply idea to 600 characters (now {len(idea)}).');return
         if kind=='write':self.out.clear();self.fixed.clear()
         elif kind=='check':self.back.clear()
-        elif kind in ('info','bench','quality'):self.log.clear()
+        elif kind in LOCAL:self.log.clear()
         elif kind=='reply' and self.cached:self.answer.clear();self.back.clear()
         else:self.clear_reply()
         self.kind=kind;self.job+=1;key=self.job;self.lock(True)
@@ -355,8 +401,8 @@ class Window(QMainWindow):
         proofread=bool(self.cfg.get('correct',True))
         model=self.model.currentData();tone=self.tone.currentText();notes=self.cfg.get('notes','')
         target=self.target.currentText();cached=self.cached
-        self.activity='Working locally • '+(E.label(model) if kind not in ('bench','quality') else 'All installed models');self.status.setText(self.activity)
-        if kind in ('info','bench','quality'):self.cancel_warm(None)
+        self.activity='Working locally • '+(E.label(model) if kind not in LOCAL else E.label(self.doomed) if kind=='delete' else 'All installed models');doomed=self.doomed;self.status.setText(self.activity)
+        if kind in LOCAL:self.cancel_warm(None)
         def emit(k,t):
             if key!=self.job:raise InterruptedError()
             self.update_ui.emit(key,k,t)
@@ -391,14 +437,18 @@ class Window(QMainWindow):
                     for w in notes:emit('warn',w)
                     phase('Step 3/3 • translating')
                     return fixed
-                if kind in ('info','bench','quality'):
+                if kind in LOCAL:
                     log('Ollama '+version+'\n')
                     if kind=='bench':E.benchmark(log)
                     elif kind=='quality':E.validate(log)
+                    elif kind=='score':B.run(log)
+                    elif kind=='delete':
+                        E.delete(doomed);log(E.label(doomed)+' was deleted.\n'+E.summary()+'\n')
+                        self.models_known.emit()
                     else:
                         log(E.summary()+'\n')
                         names=E.installed()
-                        for m in E.tags():log(E.label(m)+' • '+(E.hardware(m) if m in names else 'Missing. Run Install.cmd.' if m==E.DEFAULT else 'Not installed (optional). To add it: ollama pull '+m+', then Test languages.')+'\n')
+                        for m in E.tags():log(E.label(m)+' • '+(E.hardware(m) if m in names else 'Not installed. To add it: ollama pull '+m+', then Test languages.')+'\n')
                 elif kind=='write':
                     chosen=routed(target)
                     # "Same language" is itself a correction, so it needs no extra step.
@@ -429,7 +479,7 @@ class Window(QMainWindow):
                         answer,stats=E.cached(chosen,draft,lang,tone,notes,'reply',s);done(stats)
                         emit('answer',answer)
                         for w in stats['warnings']:emit('warn','reply: '+w)
-                emit('done','See Diagnostics for the enabled models.' if kind=='quality' else 'Finished.')
+                emit('done','See Diagnostics for the enabled models.' if kind=='quality' else 'Benchmark finished. The scores are in the table.' if kind=='score' else E.label(doomed)+' was deleted.' if kind=='delete' else 'Finished.')
             except InterruptedError:pass
             except Exception as e:self.update_ui.emit(key,'error','Error: '+str(e))
         threading.Thread(target=run,daemon=True).start()

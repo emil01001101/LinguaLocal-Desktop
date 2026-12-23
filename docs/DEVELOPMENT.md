@@ -43,6 +43,7 @@ are expected: some checks feed deliberately wrong translations to the test routi
 | `check_accuracy.py` | Numbers, currencies, links, false rejections, damaged files, Stop, unsure language detection |
 | `check_performance.py` | Preloading, prompt priming, result reuse, one model per conversation, abortable loads, the context budget |
 | `check_core.py` | Weekday matrix, the setup test routine and routing, model switching, closing and unloading |
+| `check_bench.py` | The benchmark and its scores, deleting models, added negation |
 | `check_eval.py` | The evaluation cases and `eval/run_eval.py` (see [eval/README.md](../eval/README.md) for real-model runs) |
 
 `check_performance.py` accepts a source folder as an argument, so you can compare versions:
@@ -50,7 +51,7 @@ are expected: some checks feed deliberately wrong translations to the test routi
 
 What the checks cannot tell you: translation quality and speed with the real models, and
 Windows-specific behavior (shortcuts, registry, global hotkey, `msvcrt` locks). Verify those on
-a Windows PC with *Diagnostics → Test languages* and *Run performance test*.
+a Windows PC with *Diagnostics → Test languages* and *Full benchmark*.
 
 ## Building a release
 

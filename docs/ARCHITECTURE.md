@@ -68,8 +68,19 @@ only place that applies these fields, so every request and the primed prompt agr
 
 `installed()` asks Ollama which models exist. `usable()` is the registry without the missing
 ones: only those appear in the window, are routed to, and are tested. The list is refreshed at
-start-up, before each request and in Diagnostics. Setup downloads only the default model. If that
-fails, setup continues when another registry model is installed.
+start-up, before each request and in Diagnostics. `provision()` downloads
+every missing registry model in order. A failed download is a warning if any registry model is installed.
+
+`delete()` removes a registry model with `DELETE /api/delete`, after unloading it. It refuses the last
+one and anything outside the registry. Deleted tags are kept in `removed-models.json`, so setup does
+not download them again, unless no model is left.
+
+## Benchmark
+
+`llbench.py` runs the 40 messages of `llcases.py` through `correct()` and `compose()` for each installed
+model. The messages are a fixed subset of `eval/cases.jsonl`, and `eval/run_eval.py` uses the same anchor
+matching. Each finished model is saved at once in `benchmark50.json`. A `ModelError` or a timeout is
+recorded as "cannot run" and the next model is tested.
 
 `raw()` raises `ModelError` when Ollama answers but cannot load or run a model. In the language
 tests this, or a timeout, fails only that model. A foreign model, a lost connection or a cancel
@@ -180,6 +191,8 @@ event, so a queued job can also be stopped.
 | `settings.json` | Preferences (written atomically) |
 | `library.sqlite` | Favorites and history |
 | `model-routes50.json` | Models that passed, per target language, and the optional `steps` |
+| `benchmark50.json` | The last full benchmark of each model |
+| `removed-models.json` | Models deleted in the app |
 | `translation-checks-5.0.txt` | The last test report |
 | `LinguaLocal.exe`, `LinguaLocal.ico` | The launcher and its icon (the shortcuts point here) |
 | `engine.txt` | Path to `ollama.exe` |

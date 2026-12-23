@@ -8,12 +8,13 @@
 All requests go to 127.0.0.1:11434. Models of other programs are never unloaded,
 and only one model is loaded at a time, always with the same context size.
 """
-import argparse,datetime,json,re,statistics,sys,time,unicodedata
+import argparse,datetime,json,re,statistics,sys,time
 from pathlib import Path
 
 HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parent/'src'))
 import llengine as E
+from llbench import anchor_problems,found
 
 APP_MODELS=frozenset(E.tags())     # the app's own models, before any others are registered
 FIELDS={'source':str,'source_lang':str,'target':str,'tone':str,'must_contain':list,
@@ -48,26 +49,6 @@ class Abort(Exception):
     """The run cannot continue (foreign model loaded, server gone)."""
 
 # ---------------- cases and anchors ----------------
-def normalize(text):
-    text=unicodedata.normalize('NFC',text).replace('’',"'").replace('ş','ș').replace('ţ','ț')
-    return text.replace('Ş','Ș').replace('Ţ','Ț').casefold()
-
-def found(anchor,text):
-    """An anchor is one or more alternatives separated by "|", matched as whole words,
-    ignoring case. A leading or trailing "*" also accepts a longer word on that side."""
-    text=normalize(text)
-    for alternative in anchor.split('|'):
-        core=normalize(alternative.strip('*'))
-        left=r'(?<!\w)' if core[:1].isalnum() and not alternative.startswith('*') else ''
-        right=r'(?!\w)' if core[-1:].isalnum() and not alternative.endswith('*') else ''
-        if core and re.search(left+re.escape(core)+right,text):return True
-    return False
-
-def anchor_problems(case,output):
-    missing=[a for a in case['must_contain'] if not found(a,output)]
-    forbidden=[a for a in case['must_not_contain'] if found(a,output)]
-    return missing,forbidden
-
 def load_cases(path):
     cases=[]
     with open(path,encoding='utf-8') as f:

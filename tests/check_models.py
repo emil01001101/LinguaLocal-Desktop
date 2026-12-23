@@ -117,9 +117,9 @@ gone=local.copy();local.clear();w.src.setPlainText(src);w.start('write');pump(la
 assert 'Install.cmd' in w.status.text() and w.model.count();local.update(gone)
 print('PASS: missing models are hidden and skipped')
 
-# setup needs only the default model, and tests what is installed
+# setup downloads every missing model, and tests what is installed
 disk=type('Disk',(),{'free':50*2**30})
-for have,pulled in ((set(),[Q4]),({Q8},[Q4]),({Q4,Q8},[])):
+for have,pulled in ((set(),[Q4,Q8,Q14,G12]),({Q8},[Q4,Q14,G12]),(set(E.tags()),[])):
     local.clear();local.update(have)
     with patch.object(E,'engine',lambda:'ollama'),patch.object(E.shutil,'disk_usage',return_value=disk),patch.object(E.subprocess,'run',side_effect=lambda a,**k:local.add(a[2])) as pull:
         E.provision();assert [c.args[0][2] for c in pull.call_args_list]==pulled
@@ -130,7 +130,7 @@ def compose(name,text,dest,tone,*a):
     return {'Spanish':'viernes david hoy mañana no document confirm gracias podría '+tone,'English':'friday cannot','Catalan':'divendres matí'}[dest.split(' (')[0]],{'warnings':[]}
 with patch.object(E,'compose',compose):E.validate(lambda t:None)
 assert set(tested)=={Q4,Q8} and E.available()=={k:[Q4,Q8] for k in ('Spanish','English','Catalan')}
-print('PASS: setup downloads the default model and tests the installed ones')
+print('PASS: setup downloads all models and tests the installed ones')
 
 # ---- optional model per step: off unless the routing file asks for it
 assert json.loads(E.ROUTES.read_text(encoding='utf8'))['steps']=={'correction':Q8},'the language test dropped the step settings'

@@ -12,4 +12,4 @@ license="MIT"
 [project.gui-scripts]
 LinguaLocal="llwindow:main"
 [tool.setuptools]
-py-modules=["llwindow","llengine","llchecks"]
+py-modules=["llwindow","llengine","llchecks","llbench","llcases"]

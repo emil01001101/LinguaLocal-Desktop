@@ -242,25 +242,59 @@ def _connect():
             try:return api('version',timeout=3)['version']
             except OSError:pass
         raise RuntimeError('Start Ollama locally on port 11434.')
+sizes={}                        # tag -> bytes on disk
 def installed():
     global present
-    present={item['name'] for item in api('tags')['models']}
+    models=api('tags')['models']
+    present={item['name'] for item in models}
+    sizes.clear();sizes.update((item['name'],item.get('size',0)) for item in models)
     return present
+REMOVED=ROOT/'removed-models.json'
+def removed():
+    """Models the user deleted in the app. Setup does not download them again."""
+    try:data=json.loads(REMOVED.read_text(encoding='utf8'))
+    except (OSError,ValueError):return set()
+    return set(tags()).intersection(x for x in data if isinstance(x,str)) if isinstance(data,list) else set()
+def remember_removed(names):
+    tmp=REMOVED.with_suffix('.tmp')
+    tmp.write_text(json.dumps(sorted(names)),encoding='utf8');tmp.replace(REMOVED)
+def delete(name):
+    """Delete one of the app's own models from the disk. The last one is kept."""
+    spec(name)                      # refuses models outside the registry
+    with exclusive():
+        have=installed()
+        if name not in have:raise ValueError(label(name)+' is not installed.')
+        if len(usable())<2:raise ValueError('Keep at least one model, or the app cannot translate.')
+        release(name)
+        conn=http.client.HTTPConnection('127.0.0.1',11434,timeout=60)
+        try:
+            conn.request('DELETE','/api/delete',json.dumps({'model':name}).encode(),{'Content-Type':'application/json'})
+            r=conn.getresponse();reply=r.read().decode(errors='replace')[:250]
+            if r.status!=200:raise RuntimeError('Ollama could not delete '+label(name)+': '+reply)
+        finally:conn.close()
+        if name in installed():raise RuntimeError(label(name)+' is still installed.')
+        remember_removed(removed()|{name})
 def provision():
     print('Ollama',connect(),flush=True)
-    # Only the default model is downloaded. The others are used when the user has installed them.
-    if DEFAULT not in installed():
+    have=installed();skip=removed()-have
+    if not usable():skip=set()      # nothing left to work with: start over
+    remember_removed(skip)
+    failure=None
+    for name in tags():
+        if name in have or name in skip:continue
         try:
-            need=spec(DEFAULT)['disk_gib']
-            if shutil.disk_usage(ROOT).free<need*2**30:raise RuntimeError(f'Free at least {need} GiB of disk space for '+label(DEFAULT))
-            subprocess.run([engine(),'pull',DEFAULT],check=True)
-            if DEFAULT not in installed():raise RuntimeError('Model missing: '+DEFAULT)
+            need=spec(name)['disk_gib']
+            if shutil.disk_usage(ROOT).free<need*2**30:raise RuntimeError(f'Free at least {need} GiB of disk space for '+label(name))
+            print('Downloading '+label(name)+'...',flush=True)
+            subprocess.run([engine(),'pull',name],check=True)
+            if name not in installed():raise RuntimeError('Model missing: '+name)
         except (RuntimeError,subprocess.CalledProcessError) as err:
-            if not usable():raise
-            print('WARNING: '+label(DEFAULT)+' was not installed. '+str(err),flush=True)
-            print('Continuing with '+', '.join(map(label,usable()))+'. Run Install.cmd again to retry.',flush=True)
+            failure=err
+            print('WARNING: '+label(name)+' was not installed. '+str(err),flush=True)
     have=installed()
-    for name in tags():print(label(name),'installed' if name in have else 'not installed (optional): ollama pull '+name,flush=True)
+    if not usable():raise failure
+    if failure:print('Continuing with '+', '.join(map(label,usable()))+'. Run Install.cmd again to retry.',flush=True)
+    for name in tags():print(label(name),'installed' if name in have else 'deleted by you, to get it back: ollama pull '+name if name in skip else 'not installed: ollama pull '+name,flush=True)
 import unicodedata
 from functools import lru_cache
 from collections import OrderedDict
@@ -333,8 +367,10 @@ def check_calendar(src,out,dest):
         raise ValueError('Weekday mismatch. '+anchors(src,dest))
     if dest=='Catalan' and morning(src) and 'mati' not in words(out):
         raise ValueError('Morning missing. Use al matí.')
-    if dest=='Catalan' and re.search(r'(?i)\bne vedem\b',src) and 'nu' not in words(src) and re.search(r'(?i)\bno\s+ens\b',out):
+    if dest=='Catalan' and re.search(r'(?i)\bne vedem\b',src) and not negations(src,'Romanian') and core(out,dest):
         raise ValueError('Unexpected negation. Keep the meeting affirmative.')
+    if dest=='English' and wk and any(re.search(r'(?i)\breach\s+(?:on\s+)?'+DAYS[dest][i]+r'\b',out) for i in wk):
+        raise ValueError('A weekday is a time, not a place to reach. Use come, arrive or make it on '+DAYS[dest][wk[0]]+'.')
     if dest=='English' and wk and not deadline(src) and any(re.search(r'(?i)\bby\s+'+DAYS[dest][i]+r'\b',out) for i in wk):
         raise ValueError('Changed event into a deadline. Use on instead of by.')
     if dest=='Spanish' and wk and any(re.search(r'(?i)\bpara\s+'+DAYS[dest][i]+r'\b',out) for i in wk):
@@ -346,15 +382,18 @@ def check_calendar(src,out,dest):
             raise ValueError('A deadline became "until". Use '+better+' '+DAYS[dest][wk[0]]+'.')
 
 GLUED={'nam','nai','nau','nar','nas','nati','neam'}
+GLUED_EN={'imnot','dont','cant','wont','isnt','arent','wasnt','werent','didnt','doesnt','havent','hasnt','hadnt','couldnt','wouldnt','shouldnt'}
 NEGATION={
     'Romanian':GLUED|{'nu','n','nici','niciodata','nimeni','nimic','niciun','nicio','niciunul','deloc','fara'},
-    'English':{'not','no','never','nobody','nothing','none','neither','nor','cannot','t','without','unable','nowhere'},
+    'English':GLUED_EN|{'not','no','never','nobody','nothing','none','neither','nor','cannot','t','without','unable','nowhere'},
     'Spanish':{'no','nunca','jamas','nadie','nada','ni','tampoco','ningun','ninguno','ninguna','sin'},
     'Catalan':{'no','mai','ningu','res','ni','cap','tampoc','sense','gens'}}
 ASKING={'rog','please','favor','plau','poti','puteti','putea','puteai','vrei','vreti','doriti','would','could','can'}
+IMPLIED={'abia','imposibil','refuz','refuza','evita','evitati','linistit','linistita','impossible','refuse','avoid','imposible','evitar','hardly','only','doar','numai'}
 EMOJI=re.compile('[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B50\u2B55]')
 CORE={'Romanian':{'nu','n'}|GLUED,'Spanish':{'no'},'Catalan':{'no'},'English':{'not','t','no','never','cannot'}}
 def core(text,lang):return sum(1 for w in words(text) if w in CORE.get(lang,()))
+LIMIT=re.compile(r'(?i)\b(?:no|not) later than\b|\bno más tarde\b|\bno més tard\b')      # "by Friday", not a negation
 def negations(text,lang):
     return sum(1 for w in words(text) if w in NEGATION.get(lang,()))
 def source_language(text):
@@ -366,6 +405,10 @@ def meaning_problems(src,out,src_lang,dest,warnings):
     """Changes of meaning that small models make on informal or misspelled text."""
     if src_lang and dest in NEGATION and negations(src,src_lang) and not negations(out,dest):
         raise ValueError('Negation lost: the original is a negative statement. Keep it negative.')
+    # Questions may gain one idiomatically ("¿Por qué no...?"), and "abia aștept" is "I can't wait".
+    # Any language counts: an address or a name can mislead the language detection.
+    if '?' not in src+out and not any(negations(src,k) for k in NEGATION) and core(LIMIT.sub('',out),dest) and not IMPLIED.intersection(words(src)):
+        warnings.append('negation added: the original is affirmative')
     # A polite request ("Vă rog să confirmați...") is correctly translated as a question ("¿Podría...?").
     asks=bool(ASKING.intersection(words(src)))
     if '?' not in src and '?' in out and not asks:warnings.append('a statement became a question')

@@ -2,10 +2,15 @@
 
 ## 5.3.0 — 2026-12-23
 
-- Two larger optional models, for PCs with 24 GB of RAM: **Qwen3 14B** and **Gemma 4 12B**.
-  Add them with `ollama pull qwen3:14b` / `ollama pull gemma4:12b`, then *Diagnostics → Test
-  languages*. Ollama uses a supported GPU automatically.
-- Setup downloads only Qwen3 4B, still the default. The other models are used if installed.
+- Two larger models, for PCs with 24 GB of RAM: **Qwen3 14B** and **Gemma 4 12B**. Ollama uses
+  a supported GPU automatically.
+- Setup downloads all four models (about 25 GB). Qwen3 4B is still the default.
+- **Full benchmark** in Diagnostics: 40 fixed messages per model, with a correctness score per
+  language and the response time in seconds, side by side in a table.
+- **Delete selected model** in Diagnostics removes a model from the disk after confirmation. Setup
+  does not download it again.
+- New checks for reversed meaning: a negation added to an affirmative message ("Ne vedem vineri" →
+  "No veurem…") and "reach Friday". Both were accepted from Qwen3 4B on a real PC.
 - EuroLLM 9B, the default in an early 5.3.0 build, was removed: it failed the Spanish tests.
 - The model list shows only installed models. A missing model no longer blocks setup, the
   language tests or the performance test.

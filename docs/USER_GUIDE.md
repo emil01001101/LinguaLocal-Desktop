@@ -102,14 +102,21 @@ heuristic: they do not prove that a translation is right.
 
 | Model | Installed by setup | Notes |
 |---|---|---|
-| Qwen3 4B | Yes, the default | The smallest and fastest. Works on PCs with 8 GB of RAM |
-| Qwen3 8B | No | A second opinion. For 16 GB of RAM |
-| Qwen3 14B | No | Larger, about 9.3 GB download. For 24 GB of RAM |
-| Gemma 4 12B | No | Larger, about 8 GB download. For 24 GB of RAM |
+| Qwen3 4B | Yes | The default. The smallest and fastest. Works on PCs with 8 GB of RAM |
+| Qwen3 8B | Yes | A second opinion. For 16 GB of RAM |
+| Qwen3 14B | Yes | Larger, about 9.3 GB download. For 24 GB of RAM |
+| Gemma 4 12B | Yes | Larger, about 8 GB download. For 24 GB of RAM |
 
-The **Model** list shows only installed models. To add one, run `ollama pull qwen3:8b`,
-`ollama pull qwen3:14b` or `ollama pull gemma4:12b` in a terminal, then **Diagnostics → Test languages**. Models you
-already had from an earlier version are kept and stay available.
+Setup downloads all four, about 25 GB. A model that cannot be downloaded, or for which there is
+not enough disk space, is skipped with a warning; run `Install.cmd` again to retry.
+
+**Deleting a model:** in **Diagnostics**, select it in the table and click **Delete selected
+model**. Run the [full benchmark](#full-benchmark) first to see which ones are worth keeping. The
+last model cannot be deleted. Setup does not download a deleted model again. To get it back, run
+`ollama pull <tag>` in a terminal (`qwen3:4b`, `qwen3:8b`, `qwen3:14b` or `gemma4:12b`), then
+**Diagnostics → Test languages**.
+
+The **Model** list shows only installed models.
 
 The first launch selects Qwen3 4B. After that, the model you choose is remembered. If it is
 missing, the first installed model is used until it is back.
@@ -198,10 +205,34 @@ Other ways to make it faster:
 |---|---|
 | Test languages | Re-runs the six setup tests on every installed model and updates the routing |
 | Check installation | Shows the Ollama version, which models are installed, the enabled models per language, and what is loaded |
+| Full benchmark | Scores every installed model for correctness and speed (see [below](#full-benchmark)) |
+| Delete selected model | Deletes the model selected in the table from the disk, after you confirm. Other programs that use it in Ollama lose it too |
 | Run performance test | Loads each installed model cold, then times the same Spanish translation: load time, time to first text, total time, reading and writing speed, and GPU use |
 
 The test report is `%LOCALAPPDATA%\LinguaLocal4\translation-checks-5.0.txt`. It covers only the
 fixed test messages, and the tone checks are heuristic. Review it for meaning and register.
+
+### Full benchmark
+
+Every installed model translates the same 40 fixed messages, 10 into each of Spanish, English,
+Catalan and Romanian, exactly as the app does it: correct, translate, check, retry once. Your own
+texts are not used. The table then shows, per model:
+
+| Column | Meaning |
+|---|---|
+| Correct | Points in percent. 1 point: every expected fact is present and nothing is doubtful. Half a point: the app would show a VERIFY warning. 0: no translation, a missing fact, or a known mistake |
+| Spanish … Romanian | The same score per language |
+| Seconds / message | The typical (median) time for one message, without loading the model |
+| Slowest, Load | The slowest message, and the time to load the model |
+
+The log lists every message that lost points, with the translation, and ends with a conclusion. It
+says a model *can be deleted* only if another one is at least as correct in every language and at
+least as fast, or if the model could not run.
+
+- Without a GPU it can take an hour or more. **Stop** keeps the models that are finished.
+- The score checks facts (names, numbers, negation, days, typical mistakes), not style. A
+  difference of less than 10 points may be chance, so also read the translations in the log.
+- Results are saved in `%LOCALAPPDATA%\LinguaLocal4\benchmark50.json`.
 
 ## Memory and closing
 
@@ -213,7 +244,7 @@ fixed test messages, and the tone checks are heuristic. Review it for meaning an
   This can affect another client using the same model.
 - An Ollama server started by LinguaLocal is stopped on exit. An Ollama server that was already
   running stays running.
-- A forced termination, a crash or shutting Windows down can skip this clean-up. Model files are never deleted.
+- A forced termination, a crash or shutting Windows down can skip this clean-up. Model files are deleted only with **Delete selected model**.
 
 ## Troubleshooting
 
@@ -222,7 +253,7 @@ fixed test messages, and the tone checks are heuristic. Review it for meaning an
 | "Already running" | Look in the system tray, or wait a few seconds for the previous window to finish closing |
 | "Another LinguaLocal process is using Ollama" | Wait for the other window or the setup tests to finish |
 | "Another Ollama model is loaded: <name>" | Close the program that uses that model, or run `ollama stop <name>`. During setup you are asked whether to unload it |
-| "No translation model is installed" | Run `Install.cmd` again. It downloads Qwen3 4B |
+| "No translation model is installed" | Run `Install.cmd` again. It downloads the models |
 | A model is missing from the **Model** list | It is not installed. See [Models](#models) |
 | A language shows "Blocked • see Diagnostics" | Run *Diagnostics → Test languages*. Every installed model failed the tests for it. You can also install another one (see [Models](#models)) |
 | "model requires more system memory" | Close other programs, or install and choose Qwen3 4B (see [Models](#models)) |
