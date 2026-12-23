@@ -1,4 +1,4 @@
-import os,sys,subprocess as sp,shutil,traceback,platform
+import os,sys,subprocess as sp,shutil,traceback,platform,time
 from pathlib import Path
 src=Path(__file__).resolve().parent
 local=Path(os.environ['LOCALAPPDATA'])
@@ -53,35 +53,20 @@ def setup():
         print('Validation failed. See',root/'translation-checks-5.0.txt')
         print('Technical log:',root/'validation-error50.txt')
         raise SystemExit(1)
-    print('[5/5] Creating Desktop and Start menu shortcuts...',flush=True)
-    run(py,'-I','-c',"""from win32com.client import Dispatch
-from win32com.shell import shell,shellcon
-import sys
-from pathlib import Path
-w=Dispatch('WScript.Shell')
-target=Path(sys.executable).with_name('pythonw.exe')
-if not target.is_file():raise RuntimeError('Missing Python GUI runtime')
-for folder in [shellcon.CSIDL_DESKTOPDIRECTORY,shellcon.CSIDL_PROGRAMS]:
-    shortcut=Path(shell.SHGetFolderPath(0,folder,0,0))/'LinguaLocal.lnk'
-    s=w.CreateShortcut(str(shortcut))
-    s.TargetPath=str(target)
-    s.Arguments='-I -m llwindow'
-    s.WorkingDirectory=str(target.parent)
-    s.Description='Open LinguaLocal Desktop'
-    s.Save()
-    saved=w.CreateShortcut(str(shortcut))
-    if Path(saved.TargetPath)!=target or saved.Arguments!='-I -m llwindow':
-        raise RuntimeError('Shortcut check failed: '+str(shortcut))
-    if folder==shellcon.CSIDL_DESKTOPDIRECTORY:desktop=shortcut
-import time,os
-ready=Path(os.environ['LOCALAPPDATA'])/'LinguaLocal4'/'started50.txt'
-ready.unlink(missing_ok=True)
-os.startfile(str(desktop))
-for _ in range(120):
-    if ready.is_file():break
-    time.sleep(0.25)
-else:raise RuntimeError('Desktop shortcut did not open the app. Close older instances and retry.')
-""")
+    print('[5/5] Installing LinguaLocal.exe and creating shortcuts...',flush=True)
+    app=root/'LinguaLocal.exe'
+    built=src/'LinguaLocal.exe'                  # release ZIP: launcher with the app icon
+    fallback=env/'Scripts/LinguaLocal.exe'       # source checkout: pip's launcher for the app
+    # Copy the bytes, not the file, so the download mark is not carried over to the new copy.
+    temporary=app.with_suffix('.new')
+    temporary.write_bytes((built if built.is_file() else fallback).read_bytes())
+    for _ in range(20):                          # a scan by security software can hold the file briefly
+        try:temporary.replace(app);break
+        except PermissionError:time.sleep(0.5)
+    else:raise RuntimeError('Cannot replace '+str(app)+'. Close LinguaLocal and retry.')
+    (root/'LinguaLocal.ico').write_bytes((src/'launcher'/'lingualocal.ico').read_bytes())
+    run(py,'-I',src/'install_shortcuts.py',app,str(app)+',0' if built.is_file() else str(root/'LinguaLocal.ico'))
+    print('LinguaLocal.exe:',app,flush=True)
     (root/'complete50.txt').write_text('Setup complete. See translation-checks-5.0.txt for results by model and language.')
 
 if __name__=='__main__':

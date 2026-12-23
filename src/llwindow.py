@@ -38,7 +38,7 @@ class Window(QMainWindow):
     update_ui=Signal(int,str,str)
     finished_exit=Signal(str)
     def __init__(self,managed=True):
-        super().__init__();self.setWindowTitle('LinguaLocal Desktop 5.1.1');self.resize(1080,745);self.setWindowIcon(icon())
+        super().__init__();self.setWindowTitle('LinguaLocal Desktop 5.2');self.resize(1080,745);self.setWindowIcon(icon())
         self.managed=managed;self.exiting=False;self.stopping=False;self.finished_exit.connect(self.finish_exit)
         E.ROOT.mkdir(exist_ok=True,parents=True)
         self.settings=E.ROOT/'settings.json'

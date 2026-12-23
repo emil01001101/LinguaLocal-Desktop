@@ -7,7 +7,10 @@ Install.cmd, install.py     Windows setup
 requirements.txt            Hash-pinned runtime dependencies (Windows wheels)
 src/                        Application (llwindow, llengine, llchecks) and pyproject.toml
 tests/                      Checks that run against a simulated Ollama server
+launcher/                   LinguaLocal.exe source (C), resources, icon, build script
+install_shortcuts.py        Setup step 5: launcher, shortcuts and launch test
 tools/build_release.py      Builds the release ZIP
+tools/make_icon.py          Redraws launcher/lingualocal.ico
 docs/                       Documentation
 ```
 
@@ -49,7 +52,9 @@ a Windows PC with *Diagnostics → Test languages* and *Run performance test*.
    If the on-disk format changes, also update the versioned file names (`runtime50`,
    `model-routes50.json`, `*50.txt`) in `install.py`, `src/llengine.py` and `src/llwindow.py`.
 2. Run `python tests/run_all.py`.
-3. Run `python tools/build_release.py`. The ZIP is written to `dist/`.
+3. Run `python tools/build_release.py`. The ZIP is written to `dist/`. It needs the
+   MinGW-w64 cross compiler (`apt install gcc-mingw-w64-x86-64`) to build LinguaLocal.exe.
+   On Windows, build it with MSYS2's MinGW-w64 toolchain using the same commands as `launcher/build.sh`.
 4. Attach the ZIP to a GitHub release.
 
 `install.py` installs the wheel from the ZIP if present. Otherwise (a plain checkout), it

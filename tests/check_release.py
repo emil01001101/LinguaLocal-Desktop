@@ -40,6 +40,6 @@ print('PASS: progress callback')
 
 app=L.QApplication([]);w=L.Window(managed=False)
 assert w.tabs.tabText(1)=='Incoming && reply'   # shows as "Incoming & reply"
-assert 'RC' not in w.windowTitle() and '5.1.1' in w.windowTitle()
+assert 'RC' not in w.windowTitle() and '5.2' in w.windowTitle()
 w.close()
 print('PASS: window title and tab label')

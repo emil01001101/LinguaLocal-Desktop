@@ -49,11 +49,14 @@ Python environment, downloads both Qwen3 models if needed, tests each model on s
 translations, and creates a **LinguaLocal** shortcut on the Desktop and in the Start menu.
 Rerun `Install.cmd` at any time to repair the installation.
 
+After setup, the app is started by **`LinguaLocal.exe`** in `%LOCALAPPDATA%\LinguaLocal4`.
+The shortcuts point to it, and you can pin it to the taskbar or Start menu.
+
 The installation is not digitally signed. Review the files before running them.
 
 ## Use
 
-Open **LinguaLocal** from the Desktop or Start menu.
+Open **LinguaLocal** from the Desktop or Start menu, or run `%LOCALAPPDATA%\LinguaLocal4\LinguaLocal.exe`.
 
 | Shortcut | Action |
 |---|---|

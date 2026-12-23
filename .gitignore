@@ -6,3 +6,4 @@ dist/
 *.whl
 .venv/
 venv/
+LinguaLocal.exe

@@ -1,5 +1,15 @@
 # User guide
 
+## Starting the app
+
+Setup installs `LinguaLocal.exe` in `%LOCALAPPDATA%\LinguaLocal4` and creates **LinguaLocal**
+shortcuts on the Desktop and in the Start menu that point to it. To pin it, right-click the
+running app on the taskbar and choose *Pin to taskbar*, or right-click the Start menu entry.
+
+LinguaLocal.exe only starts the app with its private Python runtime and then exits. A copy
+placed elsewhere (for example on another drive) still finds the installation. It is not
+digitally signed, so some security software may ask about it the first time.
+
 ## Translate
 
 1. Choose **Translate to** and a **Tone** (top right).
@@ -190,13 +200,14 @@ fixed test messages, and the tone checks are heuristic. Review it for meaning an
 | "Ollama not found" | Run `Install.cmd` again |
 | Setup failed | Read `install-error50.txt` and `validation-error50.txt` in `%LOCALAPPDATA%\LinguaLocal4`, then run `Install.cmd` again. Only `complete50.txt` confirms a completed setup |
 | "The saved texts file was damaged" | A damaged `library.sqlite` was renamed to `library.sqlite.damaged-<date>` and a new one created |
-| The shortcut does not open | Press Win+R and run `"%LOCALAPPDATA%\LinguaLocal4\runtime50\Scripts\pythonw.exe" -I -m llwindow` |
+| The shortcut or LinguaLocal.exe does not open | Run `Install.cmd` again. Setup tests LinguaLocal.exe, and if it cannot open the app (for example because security software blocks an unsigned program), the shortcuts start Python directly. You can also press Win+R and run `"%LOCALAPPDATA%\LinguaLocal4\runtime50\Scripts\pythonw.exe" -I -m llwindow` |
+| "LinguaLocal is not installed correctly" | LinguaLocal.exe cannot find `runtime50`. Run `Install.cmd` again |
 
 ## Uninstall
 
 1. Close LinguaLocal and delete the **LinguaLocal** shortcuts from the Desktop and from
    `shell:Programs` (Win+R). Older versions used shortcuts named "LinguaLocal 4.x RC".
-2. Delete `%LOCALAPPDATA%\LinguaLocal4\runtime50`. Older versions are in `runtime45`, `runtime46` and `runtime47`.
+2. Delete `%LOCALAPPDATA%\LinguaLocal4\runtime50`, `LinguaLocal.exe` and `LinguaLocal.ico`. Older versions are in `runtime45`, `runtime46` and `runtime47`.
 3. To also remove your settings and saved texts, delete the whole `%LOCALAPPDATA%\LinguaLocal4` folder.
 4. Optional: restore the previous `OLLAMA_MAX_LOADED_MODELS` value recorded in
    `previous-model-limit.txt` in Windows Environment Variables (delete the variable if it says

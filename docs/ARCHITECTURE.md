@@ -9,8 +9,18 @@ HTTP API. Three modules live in `src/`:
 | `llengine.py` | Ollama connection, model switching, prompts, retries, validation, routing, benchmark |
 | `llchecks.py` | Deterministic comparisons between the source and the output: numbers, currencies, links |
 
+`launcher/` holds `LinguaLocal.exe`: a small Win32 program in C (with icon, version
+information and an `asInvoker` manifest) that looks for `runtime50\Scripts\pythonw.exe` next to
+itself, then in `%LOCALAPPDATA%\LinguaLocal4`, starts it with `-I -m llwindow` and exits. It is
+cross-compiled with MinGW-w64 for the release ZIP.
+
 The installer (`Install.cmd` → `install.py`) creates the runtime in
 `%LOCALAPPDATA%\LinguaLocal4\runtime50` and runs `llengine.prepare()` to download and test the models.
+Step 5 (`install_shortcuts.py`) copies LinguaLocal.exe as bytes (so the downloaded-file mark is not
+carried over), creates the shortcuts with the app's AppUserModelID so a pinned button groups with
+the running window, and opens the app through the Desktop shortcut. If the app does not start
+within 30 seconds, the shortcuts are recreated to start `pythonw.exe -I -m llwindow` directly.
+A source checkout without a built launcher gets pip's generated launcher instead.
 
 ## Request flow
 
@@ -135,6 +145,7 @@ event, so a queued job can also be stopped.
 | `library.sqlite` | Favorites and history |
 | `model-routes50.json` | Models that passed, per target language |
 | `translation-checks-5.0.txt` | The last test report |
+| `LinguaLocal.exe`, `LinguaLocal.ico` | The launcher and its icon (the shortcuts point here) |
 | `engine.txt` | Path to `ollama.exe` |
 | `previous-model-limit.txt` | The `OLLAMA_MAX_LOADED_MODELS` value before the first setup |
 | `desktop45.lock`, `model.lock` | Single-instance and generation locks (shared with 4.x, so versions do not run at the same time) |

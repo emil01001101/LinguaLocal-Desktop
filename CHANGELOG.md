@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.2.0 — 2026-12-23
+
+- New **LinguaLocal.exe** launcher in `%LOCALAPPDATA%\LinguaLocal4`, with the app icon and
+  version information. The Desktop and Start menu shortcuts point to it, and it can be pinned.
+  It starts the private runtime in isolated mode and exits. A copy placed elsewhere still finds the installation.
+- Setup tests the launcher by opening the app through it. If it does not open (for example
+  because security software blocks the unsigned program), the shortcuts fall back to starting Python directly.
+- Shortcuts carry the app's AppUserModelID, so a pinned button and the running window share one taskbar entry.
+
 ## 5.1.1 — 2026-12-23
 
 Reported: *Buna david azi dimineata nu am putut iesi din garaj asa c ao sa merg pamien pala la
