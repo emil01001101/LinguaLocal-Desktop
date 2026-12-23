@@ -1,4 +1,4 @@
-import os,sys,subprocess as sp,shutil,traceback,platform,time
+import os,re,sys,subprocess as sp,shutil,traceback,platform,time
 from pathlib import Path
 src=Path(__file__).resolve().parent
 local=Path(os.environ['LOCALAPPDATA'])
@@ -16,7 +16,8 @@ def setup():
     root.mkdir(exist_ok=True)
     (root/'complete50.txt').unlink(missing_ok=True)
     free=shutil.disk_usage(root).free/2**30
-    print(f'LinguaLocal Desktop 5.0 setup. {free:.1f} GiB free. 25 GiB recommended for a new installation.',flush=True)
+    version=re.search(r'version="([^"]+)"',(src/'src/pyproject.toml').read_text(encoding='utf8')).group(1)
+    print(f'LinguaLocal Desktop {version} setup. {free:.1f} GiB free. 40 GiB recommended for a new installation with all four models.',flush=True)
     if free<2: raise RuntimeError('Insufficient disk space for runtime')
     import winreg,ctypes
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER,'Environment') as key:
@@ -44,9 +45,8 @@ def setup():
     run(*pip,'check')
     if not exe.exists():raise RuntimeError('Windows launcher is missing.')
     run(py,'-I','-c','import llwindow; llwindow.smoke()')
-    print('[3/5] Checking local server and both model downloads...',flush=True)
-
-    print('[4/5] Testing translation and tone with both models...',flush=True)
+    print('[3/5] Checking local server and downloading the models (about 25 GB the first time)...',flush=True)
+    print('[4/5] Testing translation and tone with every installed model...',flush=True)
     result=sp.run([str(py),'-I','-X','utf8','-c','import llengine; llengine.prepare()'],stderr=sp.PIPE,encoding='utf-8',errors='replace')
     if result.returncode:
         (root/'validation-error50.txt').write_text(result.stderr,encoding='utf8')
@@ -68,6 +68,7 @@ def setup():
     run(py,'-I',src/'install_shortcuts.py',app,str(app)+',0' if built.is_file() else str(root/'LinguaLocal.ico'))
     print('LinguaLocal.exe:',app,flush=True)
     (root/'complete50.txt').write_text('Setup complete. See translation-checks-5.0.txt for results by model and language.')
+    print('To compare the models and delete the ones you do not need: Diagnostics > Full benchmark.',flush=True)
 
 if __name__=='__main__':
     try: setup()

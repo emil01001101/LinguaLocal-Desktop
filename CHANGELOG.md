@@ -1,5 +1,39 @@
 # Changelog
 
+## 5.3.1 — 2026-12-23
+
+- Setup shows the progress of each model download: percent, GB, speed and time left. Before, it
+  printed "failed to get console mode for stderr" and looked stuck.
+- The version and a link to the project on GitHub are next to the app name. The version is also in
+  the window title, in *Diagnostics → Check installation* and at the start of setup.
+
+## 5.3.0 — 2026-12-23
+
+- Two larger models, for PCs with 24 GB of RAM: **Qwen3 14B** and **Gemma 4 12B**. Ollama uses
+  a supported GPU automatically.
+- Setup downloads all four models (about 25 GB). Qwen3 4B is still the default.
+- **Full benchmark** in Diagnostics: 40 fixed messages per model, with a correctness score per
+  language and the response time in seconds, side by side in a table.
+- **Delete selected model** in Diagnostics removes a model from the disk after confirmation. Setup
+  does not download it again.
+- New checks for reversed meaning: a negation added to an affirmative message ("Ne vedem vineri" →
+  "No veurem…") and "reach Friday". Both were accepted from Qwen3 4B on a real PC.
+- EuroLLM 9B, the default in an early 5.3.0 build, was removed: it failed the Spanish tests.
+- The model list shows only installed models. A missing model no longer blocks setup, the
+  language tests or the performance test.
+- Setup and *Test languages* continue when one model cannot be downloaded or does not fit in
+  memory, if another model is installed. The message for a blocked language names models to install.
+- The selected model is remembered between launches.
+- Models are described in one registry (`REGISTRY` in `llengine.py`): context size, thinking
+  mode, prompt suffix and JSON support. `/no_think` is sent only to Qwen3.
+- Optional, off by default: a different model for correcting and for translating, through
+  `steps` in `model-routes50.json`. It reloads models for every message, which is slow on a CPU.
+- New `eval/`: 200 test messages and a runner for real models. New `docs/MODEL_RESEARCH.md`.
+- The release ZIP includes `eval/`, without results.
+
+To update, run `Install.cmd` again. If you installed the early build, free 6.5 GB with
+`ollama rm hf.co/mradermacher/EuroLLM-9B-Instruct-2512-GGUF:Q5_K_M`.
+
 ## 5.2.1 — 2026-12-23
 
 Reported on a new PC: setup stopped at the translation tests with "Another Ollama model is

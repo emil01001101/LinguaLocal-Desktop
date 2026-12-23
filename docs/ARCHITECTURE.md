@@ -36,7 +36,7 @@ start(kind) ── job id ──▶   bind(cancel, progress)
                                compose()
                                  instructions()  fixed system prompt
                                  hints()         per-message notes
-                                 api('chat') ──── exclusive() ─────▶ unload other Qwen3, /api/ps, stream
+                                 api('chat') ──── exclusive() ─────▶ unload other app model, /api/ps, stream
                                  verify() ──── llchecks
                                  retry once with the error as a note
 ◀── Qt signal (job id) ───  emit result / warnings / progress
@@ -44,18 +44,65 @@ start(kind) ── job id ──▶   bind(cancel, progress)
 
 Every UI update carries the job id. Results from a stopped or replaced job are ignored.
 
+## Model registry
+
+`REGISTRY` in `llengine.py` lists the models the app may load. The first entry is the default
+and the first item in the window's list. To add a model, add an entry.
+
+| Field | Meaning |
+|---|---|
+| `name`, `tag` | Name shown in the window, and Ollama's tag |
+| `num_ctx` | Context size for every load and request of this model (4096) |
+| `think_mode` | Value of Ollama's `think` field. `None` = the field is not sent |
+| `prompt_suffix` | Text added to every system prompt |
+| `json_support` | Whether a JSON schema is sent in `format`. Without it, plain text is accepted |
+| `disk_gib` | Free disk space required before setup downloads it |
+
+| Model | `think_mode` | `prompt_suffix` |
+|---|---|---|
+| Qwen3 4B (default), Qwen3 8B, Qwen3 14B | `False` | `/no_think` |
+| Gemma 4 12B | `False` | none |
+
+`/no_think` is specific to Qwen3 and is never sent to Gemma. `chat_body()` is the
+only place that applies these fields, so every request and the primed prompt agree.
+
+`installed()` asks Ollama which models exist. `usable()` is the registry without the missing
+ones: only those appear in the window, are routed to, and are tested. The list is refreshed at
+start-up, before each request and in Diagnostics. `provision()` downloads
+every missing registry model in order with `pull()`, which streams `/api/pull` and prints the progress. A failed download is a warning if any registry model is installed.
+
+`delete()` removes a registry model with `DELETE /api/delete`, after unloading it. It refuses the last
+one and anything outside the registry. Deleted tags are kept in `removed-models.json`, so setup does
+not download them again, unless no model is left.
+
+## Benchmark
+
+`llbench.py` runs the 40 messages of `llcases.py` through `correct()` and `compose()` for each installed
+model. The messages are a fixed subset of `eval/cases.jsonl`, and `eval/run_eval.py` uses the same anchor
+matching. Each finished model is saved at once in `benchmark50.json`. A `ModelError` or a timeout is
+recorded as "cannot run" and the next model is tested.
+
+`raw()` raises `ModelError` when Ollama answers but cannot load or run a model. In the language
+tests this, or a timeout, fails only that model. A foreign model, a lost connection or a cancel
+stops the tests.
+
 ## Model handling
 
 - **One model at a time.** `exclusive()` serializes generation inside the process (a lock) and
   across LinguaLocal processes (a byte-range lock on `model.lock` on Windows). Before a request,
-  the other Qwen3 model is unloaded and `/api/ps` is checked. A model loaded by another client
-  stops the request instead of being unloaded.
-- **Same context everywhere.** Loads, primes and requests all use `num_ctx=4096`. A different
+  any other registry model is unloaded and `/api/ps` is checked. A model outside the registry
+  belongs to another client: it stops the request instead of being unloaded.
+- **Same context everywhere.** Loads, primes and requests of a model all use its registry `num_ctx` (4096). A different
   value would make Ollama reload the model. The longest allowed input (2,200 + 600 + 600
   characters) uses about 1,700 tokens, which leaves room for the 2,048-token output cap.
 - **Keep-alive.** Normal requests keep the model loaded for 30 minutes. Tests and the benchmark unload it.
-- **Exit.** `shutdown()` unloads both Qwen3 models and stops an Ollama server only if this
+- **Exit.** `shutdown()` unloads the registry models and stops an Ollama server only if this
   session started it and no other model is loaded.
+- **A model per step (off by default).** `model-routes50.json` accepts an optional, hand-written key
+  `"steps": {"correction": "<tag>", "translation": "<tag>"}`. Both must be installed registry
+  models. A translation model is used only for the languages it passed. The language test keeps the
+  key. Because only one model is loaded at a time, two different models cause two reloads per
+  message, which is slow on a CPU-only PC.
 
 ## Correction step
 
@@ -91,8 +138,8 @@ language and tone therefore share an identical prefix, which Ollama's runner kee
 cache. On CPU, where reading the prompt is a large part of the wait, this avoids processing
 the instructions again.
 
-Output is constrained with a JSON schema (`{"final_spanish": "..."}`), with `think=False` and
-`/no_think` to stop Qwen3 from emitting reasoning. Temperature is 0 with a fixed seed on the
+Output is constrained with a JSON schema (`{"final_spanish": "..."}`), if the model
+supports it. For Qwen3, `think=False` and `/no_think` stop it from emitting reasoning. Temperature is 0 with a fixed seed on the
 first attempt and 0.25 on the retry.
 
 ## Preloading
@@ -101,7 +148,7 @@ first attempt and 0.25 on the retry.
 
 1. **Load**: `warm(model, swap)` loads the model needed for the current target language.
    At start-up and on focus, nothing is ever unloaded (`swap=False`). After the user changes
-   model or language, the other Qwen3 model may be replaced (`swap=True`). Another client's
+   model or language, another registry model may be replaced (`swap=True`). Another client's
    model is never touched.
 2. **Prime**: `prime(model, target, tone, notes)` sends the fixed prompt with
    `num_predict=1`, so the prompt cache is ready before the first request.
@@ -143,7 +190,9 @@ event, so a queued job can also be stopped.
 |---|---|
 | `settings.json` | Preferences (written atomically) |
 | `library.sqlite` | Favorites and history |
-| `model-routes50.json` | Models that passed, per target language |
+| `model-routes50.json` | Models that passed, per target language, and the optional `steps` |
+| `benchmark50.json` | The last full benchmark of each model |
+| `removed-models.json` | Models deleted in the app |
 | `translation-checks-5.0.txt` | The last test report |
 | `LinguaLocal.exe`, `LinguaLocal.ico` | The launcher and its icon (the shortcuts point here) |
 | `engine.txt` | Path to `ollama.exe` |

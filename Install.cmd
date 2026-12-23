@@ -2,8 +2,8 @@
 chcp 65001 >nul
 setlocal
 cd /d "%~dp0" || exit /b 1
-echo LinguaLocal Desktop 5.0 - setup for Windows 11 x64
-echo This installs Python 3.12, Qt, Ollama and BOTH Qwen3 models as needed.
+echo LinguaLocal Desktop - setup for Windows 11 x64
+echo This installs Python 3.12, Qt, Ollama and four translation models (about 25 GB) as needed.
 echo Sets OLLAMA_MAX_LOADED_MODELS=1 for all Ollama apps in this user account.
 echo Close LinguaLocal first. Internet access required. Run as your normal user.
 pause

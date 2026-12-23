@@ -44,7 +44,7 @@ class Server(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
     def reply(self,b):self.send_response(200);self.end_headers();self.wfile.write(b)
     def do_GET(self):
-        names=loaded.copy() if self.path.endswith('/ps') else E.MODELS.values()
+        names=loaded.copy() if self.path.endswith('/ps') else E.tags()
         self.reply(json.dumps({'version':'t','models':[{'name':m} for m in names]}).encode())
     def do_POST(self):
         data=json.loads(self.rfile.read(int(self.headers['Content-Length'])))

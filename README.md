@@ -1,8 +1,8 @@
 # LinguaLocal Desktop
 
 A private translation and reply assistant for Windows 11. Everything runs on your own PC
-through [Ollama](https://ollama.com) and the Qwen3 4B and 8B models. Your messages
-never leave the computer.
+through [Ollama](https://ollama.com) with four models: Qwen3 4B (the default), Qwen3 8B,
+Qwen3 14B and Gemma 4 12B. A benchmark shows which work best on your PC, and you can delete the rest. Your messages never leave the computer.
 
 It is built for one everyday job: understanding messages in Spanish, English or Catalan
 and answering them well, starting from Romanian.
@@ -21,6 +21,8 @@ and answering them well, starting from Romanian.
   e-mail addresses, added emojis and invented content. A doubtful result is
   retried once. If it is still doubtful, it is shown with a **VERIFY** warning and is never
   copied automatically.
+- **Benchmark**: scores every model for correctness and response time on your PC, with a
+  button to delete the ones you do not need.
 - **Saved texts**: favorites, plus an optional history of the last 20 results.
 
 > Small language models make mistakes. The checks catch common ones (a changed amount, a
@@ -31,10 +33,10 @@ and answering them well, starting from Romanian.
 | | |
 |---|---|
 | OS | Windows 11 x64 |
-| Memory | 8 GB RAM minimum for Qwen3 4B, 16 GB recommended for Qwen3 8B |
-| Disk | About 25 GB free on C: for a new installation (Python, Ollama and both models) |
+| Memory | 8 GB RAM for Qwen3 4B (the default), 16 GB for Qwen3 8B, 24 GB recommended for Qwen3 14B and Gemma 4 12B |
+| Disk | About 40 GB free on C: for a new installation (Python, Ollama and all four models, about 25 GB of downloads) |
 | Network | Needed only during setup (Python package index, Ollama registry, WinGet) |
-| GPU | Optional. Without one, everything runs on the CPU (see [Performance](docs/USER_GUIDE.md#performance)) |
+| GPU | Optional, detected and used automatically by Ollama. Without one, everything runs on the CPU (see [Performance](docs/USER_GUIDE.md#performance)) |
 
 ## Install
 
@@ -45,7 +47,7 @@ and answering them well, starting from Romanian.
 3. Run `Install.cmd` as your normal user (not as administrator).
 
 Setup installs Python 3.12 and Ollama with WinGet if they are missing, creates a private
-Python environment, downloads both Qwen3 models if needed, tests each model on six fixed
+Python environment, downloads the missing models, tests every installed model on six fixed
 translations, and creates a **LinguaLocal** shortcut on the Desktop and in the Start menu.
 Rerun `Install.cmd` at any time to repair the installation.
 
@@ -87,4 +89,4 @@ diagnostics, troubleshooting and uninstallation.
 
 Open source under the [MIT License](LICENSE). Copyright (c) 2026 Emil M.
 
-The Qwen3 models and Ollama are separate projects with their own licenses.
+The Qwen3 and Gemma 4 models and Ollama are separate projects with their own licenses.
