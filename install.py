@@ -16,7 +16,7 @@ def setup():
     root.mkdir(exist_ok=True)
     (root/'complete50.txt').unlink(missing_ok=True)
     free=shutil.disk_usage(root).free/2**30
-    print(f'LinguaLocal Desktop 5.0 setup. {free:.1f} GiB free. 20 GiB recommended for a new installation.',flush=True)
+    print(f'LinguaLocal Desktop 5.3 setup. {free:.1f} GiB free. 20 GiB recommended for a new installation.',flush=True)
     if free<2: raise RuntimeError('Insufficient disk space for runtime')
     import winreg,ctypes
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER,'Environment') as key:

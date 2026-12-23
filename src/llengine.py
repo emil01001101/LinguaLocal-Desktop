@@ -170,6 +170,8 @@ def api(path,body=None,chunk=None,timeout=420):
         if body.get('keep_alive')==0:release(target)
         return output
 
+class ModelError(RuntimeError):
+    """Ollama answered, but could not load or run the model (for example, not enough memory)."""
 def raw(path,body=None,chunk=None,timeout=420):
     conn=http.client.HTTPConnection('127.0.0.1',11434,timeout=timeout)
     loading=path=='generate' and bool(body) and bool(body.get('keep_alive'))
@@ -182,13 +184,13 @@ def raw(path,body=None,chunk=None,timeout=420):
             with streams_lock:streams[conn]=(conn.sock,getattr(job,'cancel',None))
             if cancelled():raise InterruptedError()
         r=conn.getresponse()
-        if r.status!=200:raise RuntimeError(r.read().decode(errors='replace')[:250])
+        if r.status!=200:raise ModelError(r.read().decode(errors='replace')[:250])
         if not chunk:return json.load(r)
         text='';start=time.monotonic();first=None
         for line in r:
             if cancelled():raise InterruptedError()
             d=json.loads(line)
-            if 'error' in d:raise RuntimeError(d['error'])
+            if 'error' in d:raise ModelError(d['error'])
             part=d.get('message',{}).get('content','')
             if part:
                 if first is None:first=time.monotonic()-start
@@ -244,13 +246,18 @@ def installed():
     return present
 def provision():
     print('Ollama',connect(),flush=True)
-    # Only the default model is required. The others are used when the user has installed them.
+    # Only the default model is downloaded. The others are used when the user has installed them.
     if DEFAULT not in installed():
-        need=spec(DEFAULT)['disk_gib']
-        if shutil.disk_usage(ROOT).free<need*2**30:raise RuntimeError(f'Free at least {need} GiB of disk space for '+label(DEFAULT))
-        subprocess.run([engine(),'pull',DEFAULT],check=True)
+        try:
+            need=spec(DEFAULT)['disk_gib']
+            if shutil.disk_usage(ROOT).free<need*2**30:raise RuntimeError(f'Free at least {need} GiB of disk space for '+label(DEFAULT))
+            subprocess.run([engine(),'pull',DEFAULT],check=True)
+            if DEFAULT not in installed():raise RuntimeError('Model missing: '+DEFAULT)
+        except (RuntimeError,subprocess.CalledProcessError) as err:
+            if not usable():raise
+            print('WARNING: '+label(DEFAULT)+' was not installed. '+str(err),flush=True)
+            print('Continuing with '+', '.join(map(label,usable()))+'. Run Install.cmd again to retry.',flush=True)
     have=installed()
-    if DEFAULT not in have:raise RuntimeError('Model missing: '+DEFAULT)
     for name in tags():print(label(name),'installed' if name in have else 'not installed (optional): ollama pull '+name,flush=True)
 import unicodedata
 from functools import lru_cache
@@ -657,11 +664,16 @@ def step_model(step,model):
     steps=routes().get('steps')
     wanted=steps.get(step) if isinstance(steps,dict) else None
     return wanted if wanted in usable() else model
+def more_models():
+    """What else the user can install when no model works for a language."""
+    missing=[t for t in tags() if t not in usable()]
+    if not missing:return ''
+    return ' You can also install another model ('+' or '.join('ollama pull '+t for t in missing)+'), then test again.'
 def choose(preferred,target):
     lang=target.split(' (')[0]
     ready(preferred)                # a clear error when no model is installed
     options=available().get(lang,usable())
-    if not options:raise ValueError(lang+' output unavailable. Run Diagnostics > Test languages.')
+    if not options:raise ValueError(lang+' output unavailable. Run Diagnostics > Test languages.'+more_models())
     for model in (step_model('translation',preferred),preferred):
         if model in options:return model
     return next(m for m in tags() if m in options)
@@ -700,6 +712,10 @@ def validate(log=None):
                     if src==prompt:results.append(norm(output))
                     if not all(re.search(x,output,re.I) for x in patterns):raise ValueError('Missing expected meaning or formal register marker')
                 except ValueError as e:fail(name,dest.split(' (')[0],str(e))
+                except (ModelError,TimeoutError) as e:
+                    # This PC cannot run this model. The other tests would fail too: go on with the next model.
+                    for lang in eligible:fail(name,lang,str(e))
+                    break
             if len(results)==2 and results[0]==results[1]:
                 fail(name,'Spanish','identical formal and natural outputs')
         finally:api('generate',dict(model=name,keep_alive=0,stream=False))
@@ -709,5 +725,7 @@ def validate(log=None):
     tmp=ROUTES.with_suffix('.tmp')
     tmp.write_text(json.dumps(eligible if steps is None else dict(eligible,steps=steps)),encoding='utf8')
     tmp.replace(ROUTES)
-    if not any(eligible.values()):raise ValueError('No verified target language. See '+str(report))
+    if not any(eligible.values()):
+        if more_models():record('No model passed.'+more_models())
+        raise ValueError('No verified target language. See '+str(report))
     record('Routing saved. Only passing models enabled for each tested target. Review the report.')

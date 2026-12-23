@@ -68,7 +68,12 @@ only place that applies these fields, so every request and the primed prompt agr
 
 `installed()` asks Ollama which models exist. `usable()` is the registry without the missing
 ones: only those appear in the window, are routed to, and are tested. The list is refreshed at
-start-up, before each request and in Diagnostics. Setup downloads only the default model.
+start-up, before each request and in Diagnostics. Setup downloads only the default model. If that
+fails, setup continues when another registry model is installed.
+
+`raw()` raises `ModelError` when Ollama answers but cannot load or run a model. In the language
+tests this, or a timeout, fails only that model. A foreign model, a lost connection or a cancel
+stops the tests.
 
 ## Model handling
 

@@ -9,11 +9,15 @@
   *Diagnostics → Test languages*.
 - The model list shows only installed models. A missing model no longer blocks setup, the
   language tests or the performance test.
+- Setup and *Test languages* continue when one model cannot be downloaded or does not fit in
+  memory, if another model is installed. The message for a blocked language names models to install.
+- The selected model is remembered between launches.
 - Models are described in one registry (`REGISTRY` in `llengine.py`): context size, thinking
   mode, prompt suffix and JSON support. `/no_think` and `think=False` are sent only to Qwen3.
 - Optional, off by default: a different model for correcting and for translating, through
   `steps` in `model-routes50.json`. It reloads models for every message, which is slow on a CPU.
 - New `eval/`: 200 test messages and a runner for real models. New `docs/MODEL_RESEARCH.md`.
+- The release ZIP includes `eval/`, without results.
 
 To update, run `Install.cmd` again: it downloads EuroLLM 9B and tests it.
 

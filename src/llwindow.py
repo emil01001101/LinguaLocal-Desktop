@@ -56,7 +56,7 @@ class Window(QMainWindow):
         self.job=0;self.busy=False;self.update_ui.connect(self.handle)
         container=QWidget();self.setCentralWidget(container);root=QVBoxLayout(container);root.setContentsMargins(21,18,21,15);root.setSpacing(12)
         top=box(root);logo=QLabel('LinguaLocal');logo.setObjectName('logo');top.addWidget(logo);top.addStretch()
-        top.addWidget(QLabel('Model'));self.model=select(top,[]);self.fill_models();top.addWidget(QLabel('Tone'));self.tone=select(top,TONES)
+        top.addWidget(QLabel('Model'));self.model=select(top,[]);self.fill_models();self.select_model(None);top.addWidget(QLabel('Tone'));self.tone=select(top,TONES)
         pin=QCheckBox('Always on top');pin.toggled.connect(self.pin);top.addWidget(pin)
         self.tabs=QTabWidget();root.addWidget(self.tabs,1)
         def page(title):
@@ -64,6 +64,7 @@ class Window(QMainWindow):
         a=page('Translate');r=box(a);r.addWidget(QLabel('Translate to'));self.target=select(r,LANG);self.route=QLabel();r.addWidget(self.route);r.addStretch()
         self.target.currentIndexChanged.connect(lambda:self.out.clear())
         self.target.currentIndexChanged.connect(self.refresh_route)
+        self.model.currentIndexChanged.connect(self.keep_model)
         self.model.currentIndexChanged.connect(self.refresh_route)
         self.model.currentIndexChanged.connect(lambda:self.schedule_warm(True))
         self.tone.currentIndexChanged.connect(lambda:self.schedule_warm(False))
@@ -173,12 +174,19 @@ class Window(QMainWindow):
         self.models_known.emit()
     def fill_models(self):
         for tag in E.usable():self.model.addItem(E.label(tag),tag)
+    def select_model(self,current):
+        """The user's saved choice if it is in the list, else the current model, else the first."""
+        self.model.setCurrentIndex(next((i for i in (self.model.findData(t) for t in (self.cfg.get('model'),current) if isinstance(t,str)) if i>=0),0))
+    def keep_model(self):
+        self.cfg['model']=self.model.currentData()
+        try:self.write_settings()
+        except OSError:pass         # the choice still applies until the app closes
     def show_models(self):
         """List only installed models. The user's choice is kept if it is still available."""
         if self.stopping or not E.usable() or [self.model.itemData(i) for i in range(self.model.count())]==E.usable():return
         chosen=self.model.currentData()
         self.model.blockSignals(True)
-        self.model.clear();self.fill_models();self.model.setCurrentIndex(max(0,self.model.findData(chosen)))
+        self.model.clear();self.fill_models();self.select_model(chosen)
         self.model.blockSignals(False)
         self.refresh_route();self.schedule_warm(False)
     def schedule_warm(self,swap):
@@ -256,12 +264,13 @@ class Window(QMainWindow):
         QListWidget::item:selected {background:#087667;color:white;}
         QPushButton:disabled {color:#829496;}
         '''.replace('BG',bg).replace('FG',fg).replace('PAP',paper).replace('LINE',line).replace('ACC',accent))
+    def write_settings(self):
+        tmp=self.settings.with_suffix('.tmp')
+        tmp.write_text(json.dumps(self.cfg),encoding='utf8');tmp.replace(self.settings)
     def apply(self):
         notes=self.notes.toPlainText()
         if len(notes)>600:self.status.setText('Shorten preferences to 600 characters.');return
-        self.cfg={k:w.isChecked() for k,w in self.flags.items()};self.cfg['notes']=notes
-        tmp=self.settings.with_suffix('.tmp')
-        tmp.write_text(json.dumps(self.cfg),encoding='utf8');tmp.replace(self.settings)
+        self.cfg.update({k:w.isChecked() for k,w in self.flags.items()},notes=notes);self.write_settings()
         if not self.cfg['history']:self.db.execute('DELETE FROM notes WHERE star=0');self.db.commit()
         self.refresh();self.theme();self.status.setText('Preferences saved.');self.hotkey();self.schedule_warm(False)
     def save(self,w,star=1):
@@ -425,7 +434,7 @@ class Window(QMainWindow):
             except Exception as e:self.update_ui.emit(key,'error','Error: '+str(e))
         threading.Thread(target=run,daemon=True).start()
 def smoke():
-    app=QApplication([]);w=Window(managed=False);assert w.model.currentData()==E.DEFAULT
+    app=QApplication([]);w=Window(managed=False);assert w.model.itemData(0)==E.DEFAULT
     assert w.tabs.tabText(1)=='Incoming && reply';w.close()
 def main():
     if sys.platform=='win32':

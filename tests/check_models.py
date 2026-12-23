@@ -25,7 +25,7 @@ except ValueError:pass
 print('PASS: registry, EuroLLM 9B first')
 
 # ---- a simulated server
-local={EURO,Q4,Q8};loaded=set();chats=[];loads=[];unloads=[];plain=[False]
+local={EURO,Q4,Q8};loaded=set();chats=[];loads=[];unloads=[];plain=[False];failing=['']
 answers={'corrected':'Nu pot ajunge vineri.','final_english':'I cannot come on Friday.','final_spanish':'No puedo ir el viernes.'}
 class Server(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
@@ -37,6 +37,9 @@ class Server(BaseHTTPRequestHandler):
         if data.get('keep_alive')==0:unloads.append(name);loaded.discard(name);return self.reply(b'{}')
         assert name in local,'request for a model that is not installed: '+name
         assert not loaded-{name},'two models loaded'
+        if failing[0]:
+            error=failing[0];failing[0]='';self.send_response(500);self.end_headers()
+            return self.wfile.write(json.dumps({'error':error}).encode())
         if name not in loaded:loads.append(name)
         loaded.add(name)
         if 'messages' not in data:loads.append(data);return self.reply(b'{"done":true}')
@@ -141,5 +144,77 @@ assert [c['model'] for c in chats]==[Q8,EURO]
 E.ROUTES.write_text(json.dumps(routes),encoding='utf8')
 clear();w.src.setPlainText('Nu pot ajunge vineri');run('write');assert [c['model'] for c in chats]==[EURO,EURO]
 print('PASS: optional model per step')
+
+# ---- PCs with little memory: a model that cannot run fails alone, the others are still tested
+E.ROUTES.unlink();local.clear();local.update({EURO,Q4});loaded.clear()
+real=E.raw;broken=['model requires more system memory (7.9 GiB) than is available (4.1 GiB)'];tried=[]
+good={'final_spanish':['Hola, David. Hoy no puedo. A lo mejor mañana me apetece.','¿Podría confirmar si los documentos pueden llegar antes del viernes? Gracias.',
+    'Envíame los documentos antes del viernes, por favor.','¿Podría enviarme los documentos antes del viernes, por favor?'],
+    'final_english':['I cannot come on Friday.'],'final_catalan':['Ens veiem divendres al matí.']}
+def raw(path,body=None,chunk=None,timeout=420):
+    if path!='chat':return real(path,body,chunk,timeout)
+    tried.append(body['model'])
+    if body['model']==EURO:
+        if isinstance(broken[0],Exception):raise broken[0]
+        failing[0]=broken[0];return real(path,body,chunk,timeout)
+    key=next(iter(body['format']['properties']));n=sum(m==Q4 for m in tried)-1
+    return json.dumps({key:good[key][n if key=='final_spanish' else 0]}),{}
+with patch.object(E,'raw',raw):
+    E.validate(lambda t:None)
+    assert tried.count(EURO)==1 and E.available()=={k:[Q4] for k in ('Spanish','English','Catalan')},(tried,E.available())
+    assert 'more system memory' in (E.ROOT/'translation-checks-5.0.txt').read_text(encoding='utf8') and not loaded
+    broken[0]=TimeoutError('timed out');tried.clear();E.validate(lambda t:None);assert E.available()['Spanish']==[Q4]
+    # a lost server or Stop still ends the tests, and leaves the previous routing alone
+    for stop in (ConnectionRefusedError('gone'),InterruptedError()):
+        broken[0]=stop;tried.clear()
+        try:E.validate(lambda t:None);raise AssertionError('kept testing')
+        except type(stop):assert Q4 not in tried and E.available()['Spanish']==[Q4]
+    loaded.add('gemma3:4b')
+    try:E.validate(lambda t:None);raise AssertionError('foreign model ignored')
+    except RuntimeError as err:assert 'gemma3:4b' in str(err)
+    loaded.clear()
+    # nothing works: the report says what else can be installed
+    local.discard(Q4);broken[0]='model requires more system memory';log=[]
+    try:E.validate(log.append);raise AssertionError('no model passed')
+    except ValueError:assert 'ollama pull '+Q4 in ''.join(log)
+try:E.choose(EURO,'English (UK)');raise AssertionError('blocked language allowed')
+except ValueError as err:assert 'ollama pull '+Q4 in str(err) and 'Test languages' in str(err)
+local.update({Q4,Q8});E.installed()
+try:E.choose(EURO,'English (UK)');raise AssertionError('blocked language allowed')
+except ValueError as err:assert 'ollama pull' not in str(err)      # everything is installed already
+E.ROUTES.unlink()
+# setup continues without EuroLLM only if another model is there
+def refused(a,**k):raise E.subprocess.CalledProcessError(1,a)
+small=type('Disk',(),{'free':2**30})
+for free,pull in ((disk,refused),(disk,lambda a,**k:None),(small,refused)):
+    for have in ({Q4},set()):
+        local.clear();local.update(have)
+        with patch.object(E,'engine',lambda:'ollama'),patch.object(E.shutil,'disk_usage',return_value=free),patch.object(E.subprocess,'run',pull):
+            try:E.provision();assert have,'setup continued without any model'
+            except (RuntimeError,E.subprocess.CalledProcessError):assert not have
+local.update({EURO,Q4,Q8});E.installed();w.show_models()
+print('PASS: a model that cannot be downloaded or loaded does not stop setup')
+
+# ---- only registry models can be requested
+for call in (dict(prompt='x'),dict(keep_alive=0),dict(messages=[])):
+    clear()
+    try:E.api('generate',dict(model='unknown-model',**call));raise AssertionError('unknown model accepted')
+    except ValueError:assert not loads and not unloads
+print('PASS: models outside the registry are refused')
+
+# ---- the chosen model is remembered
+w.model.setCurrentIndex(w.model.findData(Q4));w.cfg['notes']='';w.apply()
+assert json.loads(w.settings.read_text(encoding='utf8'))['model']==Q4,'Preferences dropped the model'
 w.close();pump(lambda:w.exiting);assert not loaded
+E.closing.clear();w=L.Window();assert w.model.currentData()==Q4 and w.route.text()=='Using Qwen3 4B'
+# missing for a while: another model is shown, but the choice is not forgotten
+local.discard(Q4);run('info');pump(lambda:w.model.currentData()==EURO)
+local.add(Q4);run('info');pump(lambda:w.model.currentData()==Q4)
+with patch.object(L,'QApplication',lambda a:app):L.smoke()          # setup's window test, with a saved choice
+w.close();pump(lambda:w.exiting)
+for bad in ('other',5,[Q4],None):
+    E.closing.clear();w.settings.write_text(json.dumps({'model':bad}),encoding='utf8')
+    w=L.Window(managed=False);assert w.model.currentData()==EURO,bad
+    w.close()
+print('PASS: the chosen model is kept across restarts')
 server.shutdown();server.server_close()

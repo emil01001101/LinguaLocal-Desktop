@@ -110,7 +110,12 @@ The **Model** list shows only installed models. To add one, run `ollama pull qwe
 `ollama pull qwen3:8b` in a terminal, then **Diagnostics → Test languages**. Models you
 already had from an earlier version are kept and stay available.
 
-Each launch selects EuroLLM 9B, or the first installed model if it is missing.
+The first launch selects EuroLLM 9B. After that, the model you choose is remembered. If it is
+missing, the first installed model is used until it is back.
+
+**PCs with 8 GB of RAM:** EuroLLM 9B may not fit in memory. Run `ollama pull qwen3:4b`, then
+`Install.cmd` again (or *Test languages*), and choose Qwen3 4B in the list. A model that cannot
+run fails its tests, and the others are still tested and used.
 
 ## Model routing
 
@@ -215,7 +220,8 @@ fixed test messages, and the tone checks are heuristic. Review it for meaning an
 | "Another Ollama model is loaded: <name>" | Close the program that uses that model, or run `ollama stop <name>`. During setup you are asked whether to unload it |
 | "No translation model is installed" | Run `Install.cmd` again. It downloads EuroLLM 9B |
 | A model is missing from the **Model** list | It is not installed. See [Models](#models) |
-| A language shows "Blocked • see Diagnostics" | Run *Diagnostics → Test languages*. Every installed model failed the tests for it |
+| A language shows "Blocked • see Diagnostics" | Run *Diagnostics → Test languages*. Every installed model failed the tests for it. You can also install another one (see [Models](#models)) |
+| "model requires more system memory" | Close other programs, or install and choose Qwen3 4B (see [Models](#models)) |
 | "Ollama not found" | Run `Install.cmd` again |
 | Setup failed | Read `install-error50.txt` and `validation-error50.txt` in `%LOCALAPPDATA%\LinguaLocal4`, then run `Install.cmd` again. Only `complete50.txt` confirms a completed setup |
 | "The saved texts file was damaged" | A damaged `library.sqlite` was renamed to `library.sqlite.damaged-<date>` and a new one created |

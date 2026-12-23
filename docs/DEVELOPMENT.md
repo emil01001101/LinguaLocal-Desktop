@@ -7,6 +7,7 @@ Install.cmd, install.py     Windows setup
 requirements.txt            Hash-pinned runtime dependencies (Windows wheels)
 src/                        Application (llwindow, llengine, llchecks) and pyproject.toml
 tests/                      Checks that run against a simulated Ollama server
+eval/                       Test messages and runner for real models (results/ is not committed)
 launcher/                   LinguaLocal.exe source (C), resources, icon, build script
 install_shortcuts.py        Setup step 5: launcher, shortcuts and launch test
 tools/build_release.py      Builds the release ZIP

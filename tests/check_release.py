@@ -57,3 +57,17 @@ E.free_memory(lambda q:'y');assert unloaded==['gemma3:4b'] and loaded=={'qwen3:4
 E.free_memory(lambda q:1/0)                     # nothing foreign: no question asked
 E.active,E.raw=real_active,real_raw
 print('PASS: setup asks before unloading another program\'s model')
+
+# The release ZIP must hold every file its documentation and tests use. (tools/ itself is not in it.)
+repo=Path(__file__).resolve().parent.parent
+if (repo/'tools').is_dir():
+    sys.path.insert(0,str(repo/'tools'));import build_release
+    private=repo/'eval'/'results'/'check-release.tmp';made=not private.parent.exists()
+    private.parent.mkdir(exist_ok=True);private.write_text('message text')
+    try:names={p.relative_to(repo).as_posix() for p in build_release.contents()}
+    finally:
+        private.unlink()
+        if made:private.parent.rmdir()
+    assert {'Install.cmd','eval/README.md','eval/cases.jsonl','eval/run_eval.py','docs/DEVELOPMENT.md','src/llengine.py','tests/run_all.py'}<=names
+    assert not any('results' in n or '__pycache__' in n for n in names)
+    print('PASS: release ZIP contents')

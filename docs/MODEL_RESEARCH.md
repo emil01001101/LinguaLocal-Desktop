@@ -3,6 +3,9 @@
 Research date: 2026-12-23. Scope: Romanian ⇄ Spanish / English / Catalan, CPU only, 16 GB RAM,
 Ollama, JSON-schema output, one model loaded at a time, `num_ctx=4096`.
 
+> **Decision (5.3.0):** the project owner chose EuroLLM 9B Instruct 2512 (Q5_K_M) as the default model,
+> without waiting for an evaluation. The text below is the research as written before that decision.
+
 **No default changes follow from this document.** Nothing here was run on the target PC. Only the
 evaluation set can decide whether a candidate beats Qwen3.
 
@@ -51,7 +54,9 @@ translations are clearly better.
 
 ## Integration notes (apply to any new model)
 
-These come from reading `src/llengine.py`.
+These come from reading `src/llengine.py` **before 5.3.0**. The model registry in 5.3.0 replaced `MODELS`
+and made `/no_think`, `think`, `num_ctx` and `format` settings of each model
+(see [Architecture](ARCHITECTURE.md#model-registry)).
 
 - `MODELS` is a hard-coded pair of Qwen3 tags, and several functions treat "not in `MODELS`" as a foreign model.
 - `/no_think` is appended to both system prompts. It is Qwen3 syntax and would be plain text to other models.
