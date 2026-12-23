@@ -12,7 +12,7 @@ import llwindow as L,llengine as E,llbench as B
 
 Q4='qwen3:4b';Q8='qwen3:8b';Q14='qwen3:14b';G12='gemma4:12b'
 E.ROOT.mkdir(parents=True,exist_ok=True)
-local=set(E.tags());loaded=set();deleted=[];refuse=[False]
+local=set(E.tags());loaded=set();deleted=[];refuse=[False];stream=[]
 class Server(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
     def reply(self,b,code=200):self.send_response(code);self.end_headers();self.wfile.write(b)
@@ -21,7 +21,8 @@ class Server(BaseHTTPRequestHandler):
         names=loaded if self.path.endswith('/ps') else local
         self.reply(json.dumps({'version':'t','models':[{'name':m,'size':5200000000} for m in sorted(names)]}).encode())
     def do_POST(self):
-        data=self.body();name=data['model']
+        data=self.body();name=data.get('model')
+        if self.path=='/api/pull':return self.reply(''.join(json.dumps(x)+'\n' for x in stream).encode())
         assert 'messages' not in data
         if data.get('keep_alive')==0:loaded.discard(name)
         elif name==Q14:return self.reply(b'{"error":"model requires more system memory"}',500)
@@ -135,11 +136,38 @@ print('PASS: table, delete with confirmation, last model kept')
 # ---- setup does not bring deleted models back, unless nothing is left
 disk=type('Disk',(),{'free':50*2**30})
 def setup():
-    with patch.object(E,'engine',lambda:'ollama'),patch.object(E.shutil,'disk_usage',return_value=disk),patch.object(E.subprocess,'run',side_effect=lambda a,**k:local.add(a[2])) as pull:E.provision()
-    return [c.args[0][2] for c in pull.call_args_list]
+    with patch.object(E,'engine',lambda:'ollama'),patch.object(E.shutil,'disk_usage',return_value=disk),patch.object(E,'pull',side_effect=local.add) as pull:E.provision()
+    return [c.args[0] for c in pull.call_args_list]
 assert setup()==[] and local=={Q8}
 local.add(Q14);assert setup()==[] and E.removed()=={Q4,G12}      # pulled by hand: no longer "deleted"
 local.clear();assert setup()==E.tags() and E.removed()==set()
 E.REMOVED.write_text('broken',encoding='utf8');assert E.removed()==set()
 print('PASS: setup respects deleted models')
+
+# ---- the download shows its progress
+import io,contextlib
+def layer(done,digest='a',total=9300000000):return dict(status='pulling '+digest,digest=digest,total=total,completed=done)
+def download(live=False):
+    out=io.StringIO();out.isatty=lambda:live
+    with contextlib.redirect_stdout(out):
+        try:E.pull(Q14);return out.getvalue(),''
+        except RuntimeError as err:return out.getvalue(),str(err)
+start=[dict(status='pulling manifest'),dict(status='pulling a',digest='a',total=9300000000)]
+end=[layer(10,'b',1000),dict(status='verifying sha256 digest'),dict(status='writing manifest'),dict(status='success')]
+stream[:]=start+[layer(4650000000),layer(9300000000)]+end
+text,error=download();assert not error and '  0%  0.0 of 9.3 GB' in text and '100%  9.3 of 9.3 GB' in text and 'Checking' in text and '\r' not in text,text
+text,error=download(True);assert not error and text.count('\r')>=2 and '100%' in text and text.endswith('\n'),text
+seconds=iter(range(0,1000,20))
+with patch.object(E.time,'monotonic',lambda:next(seconds)):text,error=download()
+assert ' 50%  4.7 of 9.3 GB  232.5 MB/s, about 1 min left' in text,text
+stream[:]=start+[dict(error='no space left on device')];assert 'no space' in download()[1]
+stream[:]=start+[layer(5)];assert 'interrupted' in download()[1]
+print('PASS: download progress, speed, errors')
+
+# ---- the version, in one place for the user
+import re
+assert E.VERSION==re.search(r'version="([^"]+)"',(root/'src/pyproject.toml').read_text(encoding='utf8')).group(1)
+assert E.VERSION in w.windowTitle() and 'v'+E.VERSION in w.about.text() and 'href="'+E.HOMEPAGE+'"' in w.about.text() and w.about.openExternalLinks()
+run('info');assert 'LinguaLocal '+E.VERSION in w.log.toPlainText()
+print('PASS: version and project link')
 w.close();pump(lambda:w.exiting)

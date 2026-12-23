@@ -121,8 +121,8 @@ print('PASS: missing models are hidden and skipped')
 disk=type('Disk',(),{'free':50*2**30})
 for have,pulled in ((set(),[Q4,Q8,Q14,G12]),({Q8},[Q4,Q14,G12]),(set(E.tags()),[])):
     local.clear();local.update(have)
-    with patch.object(E,'engine',lambda:'ollama'),patch.object(E.shutil,'disk_usage',return_value=disk),patch.object(E.subprocess,'run',side_effect=lambda a,**k:local.add(a[2])) as pull:
-        E.provision();assert [c.args[0][2] for c in pull.call_args_list]==pulled
+    with patch.object(E,'engine',lambda:'ollama'),patch.object(E.shutil,'disk_usage',return_value=disk),patch.object(E,'pull',side_effect=local.add) as pull:
+        E.provision();assert [c.args[0] for c in pull.call_args_list]==pulled
 local.clear();local.update({Q4,Q8});tested=[]
 E.ROUTES.write_text(json.dumps({'steps':{'correction':Q8}}),encoding='utf8')
 def compose(name,text,dest,tone,*a):
@@ -186,14 +186,14 @@ try:E.choose(Q8,'English (UK)');raise AssertionError('blocked language allowed')
 except ValueError as err:assert 'ollama pull' not in str(err)      # everything is installed already
 E.ROUTES.unlink()
 # setup continues without default only if another model is there
-def refused(a,**k):raise E.subprocess.CalledProcessError(1,a)
+def refused(name):raise RuntimeError('refused')
 small=type('Disk',(),{'free':2**30})
-for free,pull in ((disk,refused),(disk,lambda a,**k:None),(small,refused)):
+for free,pull in ((disk,refused),(disk,lambda name:None),(small,refused)):
     for have in ({Q8},set()):
         local.clear();local.update(have)
-        with patch.object(E,'engine',lambda:'ollama'),patch.object(E.shutil,'disk_usage',return_value=free),patch.object(E.subprocess,'run',pull):
+        with patch.object(E,'engine',lambda:'ollama'),patch.object(E.shutil,'disk_usage',return_value=free),patch.object(E,'pull',pull):
             try:E.provision();assert have,'setup continued without any model'
-            except (RuntimeError,E.subprocess.CalledProcessError):assert not have
+            except RuntimeError:assert not have
 local.update({Q4,Q8,Q14,G12});E.installed();w.show_models()
 print('PASS: a model that cannot be downloaded or loaded does not stop setup')
 

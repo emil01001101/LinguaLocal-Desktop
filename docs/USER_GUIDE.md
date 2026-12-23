@@ -108,7 +108,8 @@ heuristic: they do not prove that a translation is right.
 | Gemma 4 12B | Yes | Larger, about 8 GB download. For 24 GB of RAM |
 
 Setup downloads all four, about 25 GB. A model that cannot be downloaded, or for which there is
-not enough disk space, is skipped with a warning; run `Install.cmd` again to retry.
+not enough disk space, is skipped with a warning; run `Install.cmd` again to retry. Setup shows the progress, and an
+interrupted download continues where it stopped.
 
 **Deleting a model:** in **Diagnostics**, select it in the table and click **Delete selected
 model**. Run the [full benchmark](#full-benchmark) first to see which ones are worth keeping. The
@@ -204,7 +205,7 @@ Other ways to make it faster:
 | Button | What it does |
 |---|---|
 | Test languages | Re-runs the six setup tests on every installed model and updates the routing |
-| Check installation | Shows the Ollama version, which models are installed, the enabled models per language, and what is loaded |
+| Check installation | Shows the LinguaLocal and Ollama versions, which models are installed, the enabled models per language, and what is loaded |
 | Full benchmark | Scores every installed model for correctness and speed (see [below](#full-benchmark)) |
 | Delete selected model | Deletes the model selected in the table from the disk, after you confirm. Other programs that use it in Ollama lose it too |
 | Run performance test | Loads each installed model cold, then times the same Spanish translation: load time, time to first text, total time, reading and writing speed, and GPU use |

@@ -55,7 +55,7 @@ a Windows PC with *Diagnostics → Test languages* and *Full benchmark*.
 
 ## Building a release
 
-1. Update `version` in `src/pyproject.toml`, the window title in `src/llwindow.py`, and `CHANGELOG.md`.
+1. Update `version` in `src/pyproject.toml`, `VERSION` in `src/llengine.py`, and `CHANGELOG.md`.
    If the on-disk format changes, also update the versioned file names (`runtime50`,
    `model-routes50.json`, `*50.txt`) in `install.py`, `src/llengine.py` and `src/llwindow.py`.
 2. Run `python tests/run_all.py`.

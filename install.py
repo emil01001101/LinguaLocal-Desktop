@@ -1,4 +1,4 @@
-import os,sys,subprocess as sp,shutil,traceback,platform,time
+import os,re,sys,subprocess as sp,shutil,traceback,platform,time
 from pathlib import Path
 src=Path(__file__).resolve().parent
 local=Path(os.environ['LOCALAPPDATA'])
@@ -16,7 +16,8 @@ def setup():
     root.mkdir(exist_ok=True)
     (root/'complete50.txt').unlink(missing_ok=True)
     free=shutil.disk_usage(root).free/2**30
-    print(f'LinguaLocal Desktop 5.3 setup. {free:.1f} GiB free. 40 GiB recommended for a new installation with all four models.',flush=True)
+    version=re.search(r'version="([^"]+)"',(src/'src/pyproject.toml').read_text(encoding='utf8')).group(1)
+    print(f'LinguaLocal Desktop {version} setup. {free:.1f} GiB free. 40 GiB recommended for a new installation with all four models.',flush=True)
     if free<2: raise RuntimeError('Insufficient disk space for runtime')
     import winreg,ctypes
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER,'Environment') as key:

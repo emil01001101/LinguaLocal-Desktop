@@ -1,4 +1,4 @@
-import re,os,subprocess,time,json,http.client,shutil
+import re,os,sys,subprocess,time,json,http.client,shutil
 from pathlib import Path
 import llchecks as checks
 import difflib
@@ -23,6 +23,8 @@ REGISTRY=[
     dict(name='Gemma 4 12B',tag='gemma4:12b',
          num_ctx=CONTEXT,think_mode=False,prompt_suffix='',json_support=True,disk_gib=10)]
 DEFAULT=REGISTRY[0]['tag']
+VERSION='5.3.1'                 # same as in pyproject.toml (checked by the tests)
+HOMEPAGE='https://github.com/emil01001101/LinguaLocal-Desktop'
 present=None                    # installed models as last reported by Ollama; None = not asked yet
 def tags():return [m['tag'] for m in REGISTRY]
 def spec(tag):
@@ -274,6 +276,46 @@ def delete(name):
         finally:conn.close()
         if name in installed():raise RuntimeError(label(name)+' is still installed.')
         remember_removed(removed()|{name})
+def pull(name):
+    """Download a model through Ollama and show the progress. Ollama resumes a partial download."""
+    live=sys.stdout.isatty();every=1 if live else 15
+    conn=http.client.HTTPConnection('127.0.0.1',11434,timeout=600)
+    layers={};shown=begin=None;first=0;width=0;stage=''
+    def line(text,end=False):
+        nonlocal width
+        if live:print('\r'+text.ljust(width),end='\n' if end else '',flush=True);width=0 if end else len(text)
+        else:print(text,flush=True)
+    try:
+        conn.request('POST','/api/pull',json.dumps({'model':name,'stream':True}).encode(),{'Content-Type':'application/json'})
+        r=conn.getresponse()
+        if r.status!=200:raise RuntimeError(r.read().decode(errors='replace')[:250])
+        for raw_line in r:
+            if not raw_line.strip():continue
+            d=json.loads(raw_line)
+            if d.get('error'):raise RuntimeError(str(d['error'])[:250])
+            status=d.get('status','')
+            if status=='success':
+                if width:line('  Download complete.',True)
+                return
+            # Only the model itself: the other files are a few KB.
+            if d.get('total',0)>50e6:
+                layers[d['digest']]=(d.get('completed',0),d['total'])
+                done=sum(x for x,_ in layers.values());total=sum(x for _,x in layers.values());now=time.monotonic()
+                if begin is None:begin,first=now,done
+                if shown is None or now-shown>=every or done==total:
+                    if done==total and stage=='done':continue
+                    stage='done' if done==total else ''
+                    shown=now;speed=(done-first)/(now-begin) if now-begin>=3 else 0
+                    text=f'  {100*done/total:3.0f}%  {done/1e9:.1f} of {total/1e9:.1f} GB'
+                    if speed and done<total:text+=f'  {speed/1e6:.1f} MB/s, about {max(1,round((total-done)/speed/60))} min left'
+                    line(text)
+            elif status.startswith('verifying'):line('  Checking the downloaded files...')
+        raise RuntimeError('The download was interrupted.')
+    except (OSError,http.client.HTTPException,ValueError) as err:
+        raise RuntimeError('The download was interrupted: '+(str(err) or type(err).__name__)) from err
+    finally:
+        if width:print(flush=True)
+        conn.close()
 def provision():
     print('Ollama',connect(),flush=True)
     have=installed();skip=removed()-have
@@ -286,9 +328,9 @@ def provision():
             need=spec(name)['disk_gib']
             if shutil.disk_usage(ROOT).free<need*2**30:raise RuntimeError(f'Free at least {need} GiB of disk space for '+label(name))
             print('Downloading '+label(name)+'...',flush=True)
-            subprocess.run([engine(),'pull',name],check=True)
+            pull(name)
             if name not in installed():raise RuntimeError('Model missing: '+name)
-        except (RuntimeError,subprocess.CalledProcessError) as err:
+        except RuntimeError as err:
             failure=err
             print('WARNING: '+label(name)+' was not installed. '+str(err),flush=True)
     have=installed()

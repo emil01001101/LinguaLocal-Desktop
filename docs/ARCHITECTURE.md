@@ -69,7 +69,7 @@ only place that applies these fields, so every request and the primed prompt agr
 `installed()` asks Ollama which models exist. `usable()` is the registry without the missing
 ones: only those appear in the window, are routed to, and are tested. The list is refreshed at
 start-up, before each request and in Diagnostics. `provision()` downloads
-every missing registry model in order. A failed download is a warning if any registry model is installed.
+every missing registry model in order with `pull()`, which streams `/api/pull` and prints the progress. A failed download is a warning if any registry model is installed.
 
 `delete()` removes a registry model with `DELETE /api/delete`, after unloading it. It refuses the last
 one and anything outside the registry. Deleted tags are kept in `removed-models.json`, so setup does

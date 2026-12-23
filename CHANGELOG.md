@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.3.1 — 2026-12-23
+
+- Setup shows the progress of each model download: percent, GB, speed and time left. Before, it
+  printed "failed to get console mode for stderr" and looked stuck.
+- The version and a link to the project on GitHub are next to the app name. The version is also in
+  the window title, in *Diagnostics → Check installation* and at the start of setup.
+
 ## 5.3.0 — 2026-12-23
 
 - Two larger models, for PCs with 24 GB of RAM: **Qwen3 14B** and **Gemma 4 12B**. Ollama uses

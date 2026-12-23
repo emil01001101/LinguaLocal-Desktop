@@ -139,7 +139,7 @@ with patch.object(E,'release',lambda name:None):
 loaded.clear()
 for existing in [set(),{'qwen3:8b'},{E.DEFAULT},set(E.tags())]:
     have=existing.copy()
-    with patch.object(E,'installed',lambda:have),patch.object(E,'engine',lambda:'ollama'),patch.object(E.shutil,'disk_usage',return_value=type('Disk',(),{'free':50*2**30})),patch.object(E.subprocess,'run',side_effect=lambda args,**kw:have.add(args[2])) as pull:
+    with patch.object(E,'installed',lambda:have),patch.object(E,'engine',lambda:'ollama'),patch.object(E.shutil,'disk_usage',return_value=type('Disk',(),{'free':50*2**30})),patch.object(E,'pull',side_effect=have.add) as pull:
         E.provision();assert have==set(E.tags()) and pull.call_count==len(set(E.tags())-existing)
 def wait_for(predicate):
     until=time.monotonic()+6

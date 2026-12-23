@@ -42,7 +42,7 @@ class Window(QMainWindow):
     finished_exit=Signal(str)
     models_known=Signal()
     def __init__(self,managed=True):
-        super().__init__();self.setWindowTitle('LinguaLocal Desktop 5.3');self.resize(1080,745);self.setWindowIcon(icon())
+        super().__init__();self.setWindowTitle('LinguaLocal Desktop '+E.VERSION);self.resize(1080,745);self.setWindowIcon(icon())
         self.managed=managed;self.exiting=False;self.stopping=False;self.finished_exit.connect(self.finish_exit);self.models_known.connect(self.show_models)
         E.ROOT.mkdir(exist_ok=True,parents=True)
         self.settings=E.ROOT/'settings.json'
@@ -58,7 +58,9 @@ class Window(QMainWindow):
         self.activity='';self.chars=0;self.started=0;self.reused=[]
         self.job=0;self.busy=False;self.update_ui.connect(self.handle)
         container=QWidget();self.setCentralWidget(container);root=QVBoxLayout(container);root.setContentsMargins(21,18,21,15);root.setSpacing(12)
-        top=box(root);logo=QLabel('LinguaLocal');logo.setObjectName('logo');top.addWidget(logo);top.addStretch()
+        top=box(root);logo=QLabel('LinguaLocal');logo.setObjectName('logo');top.addWidget(logo)
+        # The version and the project page. The browser opens only when the link is clicked.
+        self.about=QLabel();self.about.setOpenExternalLinks(True);self.about.setToolTip(E.HOMEPAGE);self.about.setTextInteractionFlags(Qt.LinksAccessibleByMouse|Qt.LinksAccessibleByKeyboard);top.addWidget(self.about);top.addStretch()
         top.addWidget(QLabel('Model'));self.model=select(top,[]);self.fill_models();self.select_model(None);top.addWidget(QLabel('Tone'));self.tone=select(top,TONES)
         pin=QCheckBox('Always on top');pin.toggled.connect(self.pin);top.addWidget(pin)
         self.tabs=QTabWidget();root.addWidget(self.tabs,1)
@@ -309,6 +311,7 @@ class Window(QMainWindow):
         QListWidget::item:selected {background:#087667;color:white;}
         QPushButton:disabled {color:#829496;}
         '''.replace('BG',bg).replace('FG',fg).replace('PAP',paper).replace('LINE',line).replace('ACC',accent))
+        self.about.setText(f'v{E.VERSION} • <a style="color:{accent}" href="{E.HOMEPAGE}">GitHub</a>')
     def write_settings(self):
         tmp=self.settings.with_suffix('.tmp')
         tmp.write_text(json.dumps(self.cfg),encoding='utf8');tmp.replace(self.settings)
@@ -438,7 +441,7 @@ class Window(QMainWindow):
                     phase('Step 3/3 • translating')
                     return fixed
                 if kind in LOCAL:
-                    log('Ollama '+version+'\n')
+                    log('LinguaLocal '+E.VERSION+' • Ollama '+version+'\n')
                     if kind=='bench':E.benchmark(log)
                     elif kind=='quality':E.validate(log)
                     elif kind=='score':B.run(log)
