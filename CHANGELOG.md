@@ -1,5 +1,28 @@
 # Changelog
 
+## 5.1.0 — 2026-12-23
+
+Reported case: *buna dimineataa, azi nu venim la cafea ca e prea frig afara si inauntru e prea
+cald.* was translated as *Hola, dimineta, ¿vienes a la cafetería…? … 😊*. The negation was lost,
+questions and an emoji were invented, and the checks accepted it.
+
+### Accuracy
+- New three-step pipeline: detect the language, correct the original in that language, then
+  translate. The corrected text is shown. A correction that changes negation, question form,
+  numbers, weekdays, links or language, or that rewrites too much, is discarded. Applies to the
+  Translate tab, received messages and Romanian reply drafts. Can be turned off in Preferences.
+- A negative statement that becomes positive is rejected and retried.
+- Warnings for a statement turned into a question (polite requests excepted), added emojis and
+  output much longer than the original.
+- Fixed a hint inherited from 4.5: every text starting with *Bună* asked for *Hola*, so
+  *Bună dimineața* became *Hola, dimineta*. Greetings now map to *Buenos días*, *Good morning*,
+  *Bon dia*, etc. The Catalan "al matí" rule no longer applies to the greeting.
+- The instructions forbid adding greetings, questions, emojis or sentences.
+
+### Diagnostics
+- The status bar shows the number of model calls and the time spent loading, reading and writing.
+
+
 ## 5.0.0 — 2026-12-23
 
 First production release. Based on test results from a Windows 11 PC running on the CPU only.

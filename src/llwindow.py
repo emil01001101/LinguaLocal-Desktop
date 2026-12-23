@@ -38,7 +38,7 @@ class Window(QMainWindow):
     update_ui=Signal(int,str,str)
     finished_exit=Signal(str)
     def __init__(self,managed=True):
-        super().__init__();self.setWindowTitle('LinguaLocal Desktop 5.0');self.resize(1080,745);self.setWindowIcon(icon())
+        super().__init__();self.setWindowTitle('LinguaLocal Desktop 5.1');self.resize(1080,745);self.setWindowIcon(icon())
         self.managed=managed;self.exiting=False;self.stopping=False;self.finished_exit.connect(self.finish_exit)
         E.ROOT.mkdir(exist_ok=True,parents=True)
         self.settings=E.ROOT/'settings.json'
@@ -69,7 +69,8 @@ class Window(QMainWindow):
         self.target.currentIndexChanged.connect(lambda:self.schedule_warm(True))
         self.refresh_route()
         r=box(a);l=box(r,True);right=box(r,True)
-        self.src=field(l,'Original text','Paste or type a message in any supported language…')
+        self.src=field(l,'Original text','Paste or type a message in any supported language…',3)
+        self.fixed=field(l,'Corrected original • what was translated','With correction on, the original is first corrected in its own language.',1);self.fixed.setReadOnly(True)
         self.out=field(right,'Result • editable','Your translation will appear here.')
         r=box(a);button(r,'Paste',lambda:self.paste(self.src));button(r,'Clear',lambda:self.src.clear());r.addStretch()
         button(r,'Save favorite',lambda:self.save(self.out));button(r,'Copy result',lambda:self.copy(self.out));self.go=button(r,'Translate',lambda:self.start('write'),True)
@@ -88,8 +89,8 @@ class Window(QMainWindow):
         self.list.currentRowChanged.connect(self.show_note);self.filter.currentIndexChanged.connect(self.refresh)
         r=box(h);button(r,'Copy',lambda:self.copy(self.preview));button(r,'Open in editor',self.reuse)
         p=page('Preferences');self.flags={}
-        for key,title in [('dark','Dark theme'),('auto','Copy completed translations and replies automatically'),('history','Keep the last 20 results on this PC'),('tray','Minimize to the system tray'),('hotkey','Global Ctrl + Alt + Space to open LinguaLocal (Windows)'),('preload','Load the model in advance (faster first result, keeps it in memory)')]:
-            w=QCheckBox(title);w.setChecked(bool(self.cfg.get(key,key=='preload')));p.addWidget(w);self.flags[key]=w
+        for key,title in [('dark','Dark theme'),('auto','Copy completed translations and replies automatically'),('history','Keep the last 20 results on this PC'),('tray','Minimize to the system tray'),('hotkey','Global Ctrl + Alt + Space to open LinguaLocal (Windows)'),('preload','Load the model in advance (faster first result, keeps it in memory)'),('correct','Correct spelling and grammar of the original before translating (more accurate, slower)')]:
+            w=QCheckBox(title);w.setChecked(bool(self.cfg.get(key,key in ('preload','correct'))));p.addWidget(w);self.flags[key]=w
         self.notes=field(p,'Personal dictionary & style • up to 600 characters','Example: Use usted in professional Spanish. Keep product names unchanged.')
         self.notes.setPlainText(self.cfg.get('notes',''))
         p.addWidget(QLabel('Favorites, preferences and enabled history are stored unencrypted on this PC. Turning off history clears it.'))
@@ -100,7 +101,7 @@ class Window(QMainWindow):
         self.stop=button(bottom,'Stop',self.cancel);self.stop.setEnabled(False)
         self.tray=QSystemTrayIcon(self.windowIcon(),self);menu=QMenu(self);menu.addAction('Open',self.restore);menu.addAction('Quit',self.close);self.tray.setContextMenu(menu)
         self.tray.activated.connect(lambda action:self.restore() if action==QSystemTrayIcon.Trigger else None)
-        self.tone.currentIndexChanged.connect(self.out.clear);self.tone.currentIndexChanged.connect(self.answer.clear);self.src.textChanged.connect(self.out.clear);self.received.textChanged.connect(self.clear_reply);self.lang.currentIndexChanged.connect(self.clear_reply)
+        self.tone.currentIndexChanged.connect(self.out.clear);self.tone.currentIndexChanged.connect(self.answer.clear);self.src.textChanged.connect(self.out.clear);self.src.textChanged.connect(self.fixed.clear);self.received.textChanged.connect(self.clear_reply);self.lang.currentIndexChanged.connect(self.clear_reply)
         self.idea.textChanged.connect(self.answer.clear);self.answer.textChanged.connect(self.back.clear)
         QShortcut(QKeySequence('Ctrl+Return'),self,activated=self.generate)
         QShortcut(QKeySequence('Ctrl+Enter'),self,activated=self.generate)
@@ -277,7 +278,11 @@ class Window(QMainWindow):
         if field in ('error','done'):
             self.clock.stop();self.lock(False);self.refresh_route()
             if field=='done' and self.kind in ('write','reply','translate','check'):
-                took='Reused the previous result' if self.reused and all(self.reused) else f'Done in {time.monotonic()-self.started:.1f} s'
+                if self.reused and all(self.reused):took='Reused the previous result'
+                else:
+                    s=self.spent
+                    took=f'Done in {time.monotonic()-self.started:.1f} s • {self.attempts} model call'+('s' if self.attempts!=1 else '')
+                    if any(s.values()):took+=f" • load {s['load']:.1f} s, reading {s['read']:.1f} s, writing {s['write']:.1f} s"
                 text=took+'. Check content before sending.'
             self.status.setText(text[:240])
             if field=='done' and self.kind in ('bench','quality'):self.schedule_warm(False)
@@ -294,6 +299,11 @@ class Window(QMainWindow):
         elif field=='model':
             self.cancel_warm(text);self.activity='Working locally • '+text;self.chars=0
         elif field=='progress':self.chars=int(text)
+        elif field=='phase':self.activity=text;self.chars=0;self.tick()
+        elif field=='fixed':self.fixed.setPlainText(text)
+        elif field=='timing':
+            t=json.loads(text);self.attempts+=t.pop('attempts',0)
+            for k in self.spent:self.spent[k]+=t.get(k,0.0)
         elif field=='reused':self.reused.append(text=='1')
         elif field=='detect':self.cached=text if text!='Unknown' else None;self.detect.setText('Original: '+text)
         else:
@@ -304,7 +314,7 @@ class Window(QMainWindow):
         idea=self.idea.toPlainText().strip();language=self.lang.currentText()
         if kind not in ('info','bench','quality') and (not s or len(s)>2200 or (kind=='reply' and len(idea)>600)):
             self.status.setText(f'Enter 1–2200 characters (now {len(s)}). Limit your reply idea to 600 characters (now {len(idea)}).');return
-        if kind=='write':self.out.clear()
+        if kind=='write':self.out.clear();self.fixed.clear()
         elif kind=='check':self.back.clear()
         elif kind in ('info','bench','quality'):self.log.clear()
         elif kind=='reply' and self.cached:self.answer.clear();self.back.clear()
@@ -312,6 +322,8 @@ class Window(QMainWindow):
         self.kind=kind;self.job+=1;key=self.job;self.lock(True)
         self.cancel_event=cancel=threading.Event();self.warnings=[];self.status.setToolTip('')
         self.reused=[];self.chars=0;self.started=time.monotonic();self.clock.start()
+        self.spent={'load':0.0,'read':0.0,'write':0.0};self.attempts=0
+        proofread=bool(self.cfg.get('correct',True))
         model=E.MODELS[self.model.currentText()];tone=self.tone.currentText();notes=self.cfg.get('notes','')
         target=self.target.currentText();cached=self.cached
         self.activity='Working locally • '+(model if kind!='bench' else 'Both models');self.status.setText(self.activity)
@@ -336,7 +348,20 @@ class Window(QMainWindow):
                     # Stay on the model that handles this language, to avoid reloading.
                     try:return routed(lang)
                     except ValueError:return using(model)
-                def done(stats):emit('reused','1' if stats['reused'] else '0')
+                def done(stats):
+                    emit('reused','1' if stats.get('reused') else '0')
+                    emit('timing',json.dumps(dict(stats.get('timing',{}),attempts=0 if stats.get('reused') else stats.get('attempts',1))))
+                def phase(text):emit('phase',text)
+                def fix(chosen,text,lang=None):
+                    """Steps 1 and 2: detect the language and correct the original in it."""
+                    if not proofread:return text
+                    phase('Step 1/3 • detecting the language')
+                    lang=lang or E.source_language(text)
+                    phase('Step 2/3 • correcting the original'+(' ('+lang+')' if lang else ''))
+                    fixed,notes,stats=E.correct(chosen,text,lang);done(stats)
+                    for w in notes:emit('warn',w)
+                    phase('Step 3/3 • translating')
+                    return fixed
                 if kind in ('info','bench','quality'):
                     log('Ollama '+version+'\n')
                     if kind=='bench':E.benchmark(log)
@@ -346,7 +371,11 @@ class Window(QMainWindow):
                         names=E.installed()
                         for m in E.MODELS.values():log(m+' • '+(E.hardware(m) if m in names else 'Missing. Run Install.cmd.')+'\n')
                 elif kind=='write':
-                    stats=E.write(routed(target),s,target,tone,notes,lambda x:emit('out',x))[1];done(stats)
+                    chosen=routed(target)
+                    # "Same language" is itself a correction, so it needs no extra step.
+                    text=s if target=='Same language' else fix(chosen,s)
+                    if proofread and target!='Same language':emit('fixed',text)
+                    stats=E.write(chosen,text,target,tone,notes,lambda x:emit('out',x))[1];done(stats)
                     for w in stats['warnings']:emit('warn',w)
                 elif kind=='check':
                     lang=cached or (language if language!='Auto-detect' else None)
@@ -360,12 +389,15 @@ class Window(QMainWindow):
                             chosen=for_romanian(lang)
                             stats['reused']=(chosen,s,'Romanian','Preserve original') in E.memory
                             return chosen
-                        lang,translation,found=E.incoming(model,s,language,pick);emit('detect',lang);emit('ro',translation)
-                        done(stats)
+                        if proofread:phase('Steps 1-3/3 • detecting, correcting and translating the message')
+                        lang,translation,found,_,used=E.incoming(model,s,language,pick,proofread);emit('detect',lang);emit('ro',translation)
+                        done(used)
                         for w in found:emit('warn','incoming translation: '+w)
                     if kind=='reply':
                         if lang=='Unknown':raise ValueError('Select the original language manually.')
-                        answer,stats=E.cached(routed(lang),idea,lang,tone,notes,'reply',s);done(stats)
+                        chosen=routed(lang)
+                        draft=fix(chosen,idea,'Romanian') if idea else idea
+                        answer,stats=E.cached(chosen,draft,lang,tone,notes,'reply',s);done(stats)
                         emit('answer',answer)
                         for w in stats['warnings']:emit('warn','reply: '+w)
                 emit('done','See Diagnostics for the enabled models.' if kind=='quality' else 'Finished.')

@@ -7,6 +7,25 @@
 3. Click **Translate**, or press Ctrl+Enter. Choose **Same language** to correct and rewrite
    text without translating it. The button then reads **Rewrite**.
 
+### How a translation is made
+
+With **Correct spelling and grammar of the original** enabled (the default):
+
+1. **Detect** the language of the original.
+2. **Correct** the original in that language: spelling, missing diacritics, punctuation and
+   grammar. The correction must keep the meaning. Negations, questions, numbers, weekdays and
+   links are compared with the original, and a correction that changes any of them, or rewrites
+   the text too much, is discarded. In that case the original is translated as it is and the
+   result is marked VERIFY.
+3. **Translate** the corrected text.
+
+The corrected text appears under the original, in *Corrected original • what was translated*.
+If it is not what you meant, edit your original and translate again. The correction is
+remembered, so translating the same text into another language or tone skips step 2.
+
+The extra step makes a translation slower, roughly by the time of one short model call.
+On a CPU-only PC you can turn it off in Preferences for text you have typed carefully.
+
 The result is editable. **Copy result** copies it and **Save favorite** stores it.
 The label next to the language shows which model will be used (see [Model routing](#model-routing)).
 
@@ -38,6 +57,9 @@ The label next to the language shows which model will be used (see [Model routin
 5. Optional: click **Check in Romanian** to translate your reply back and confirm it says
    what you meant.
 
+With correction enabled, the received message is corrected in its own language before it is
+translated, and your Romanian draft is corrected before the reply is written.
+
 You can click **Draft reply** directly: the message is translated first. If auto-detection is
 unsure (for example with very short text, or a message in French or German), you are
 asked to choose the language yourself.
@@ -51,6 +73,9 @@ Before a result is shown, the app checks it locally:
 | Check | When it fails |
 |---|---|
 | Output language | The result is rejected and retried |
+| A negative statement became positive (*nu venim* → *¿vienes?*) | The result is rejected and retried |
+| A statement became a question, or the reverse (polite requests may become questions) | Warning |
+| An emoji or much more text than the original was added | Warning |
 | Weekdays, "morning" in Catalan, negation | The result is rejected and retried |
 | Deadline turned into "until" (*hasta el viernes* for *până vineri* with a send/deliver verb) | The result is rejected and retried |
 | Links and e-mail addresses changed, lost or invented | The result is rejected and retried |
@@ -97,6 +122,7 @@ Click **Apply preferences** to save.
 | Minimize to the system tray | Off | Hides the window in the tray when minimized |
 | Global Ctrl+Alt+Space | Off | Opens the window from any application |
 | Load the model in advance | On | See [Performance](#performance) |
+| Correct spelling and grammar of the original before translating | On | See [How a translation is made](#how-a-translation-is-made) |
 | Personal dictionary & style | Empty | Up to 600 characters of instructions, e.g. "Keep product names unchanged" |
 
 ## Performance
@@ -116,8 +142,13 @@ and when you return to the window. A request you start always takes priority ove
 background work. The trade-off is that Ollama starts as soon as LinguaLocal opens and keeps
 one model in memory (about 3 GB for 4B, 5.5 GB for 8B) for 30 minutes after the last use.
 
+After each request the status bar shows where the time went, for example
+`Done in 21.4 s • 2 model calls • load 0.0 s, reading 6.1 s, writing 13.9 s`. More than one
+model call means the original was corrected first, or an attempt was rejected and retried.
+
 Other ways to make it faster:
 
+- Turn off *Correct spelling and grammar of the original* for carefully written text.
 - Use Qwen3 4B. It is roughly twice as fast as 8B on CPU.
 - Split long messages. Generation time grows with the length of the answer.
 - An identical request (same text, language, tone and model) is answered instantly from memory.

@@ -65,8 +65,8 @@ class Server(BaseHTTPRequestHandler):
 server=ThreadingHTTPServer(('127.0.0.1',0),Server);threading.Thread(target=server.serve_forever,daemon=True).start()
 conn=http.client.HTTPConnection
 E.http.client.HTTPConnection=lambda h,p,**kw:conn('127.0.0.1',server.server_port,**kw)
-app=L.QApplication([]);w=L.Window();w.show();app.processEvents()
-assert list(root.glob('library.sqlite.damaged-*')) and w.cfg=={} and E.available()=={}
+app=L.QApplication([]);w=L.Window();w.flags['correct'].setChecked(False);w.cfg['correct']=False;w.show();app.processEvents()
+assert list(root.glob('library.sqlite.damaged-*')) and {k:v for k,v in w.cfg.items() if k!='correct'}=={} and E.available()=={}
 print('PASS: damaged settings, routes and database')
 def wait(cond,limit=6):
     end=time.time()+limit

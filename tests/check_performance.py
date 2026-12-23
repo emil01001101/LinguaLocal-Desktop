@@ -11,7 +11,7 @@ sys.path.insert(0,str(package));os.environ['QT_QPA_PLATFORM']='offscreen'
 tmp=tempfile.TemporaryDirectory();os.environ['LOCALAPPDATA']=tmp.name
 import llwindow as L,llengine as E
 loaded=set();loads=[];chats=[];primes=[];hang_load=threading.Event();aborted=threading.Event()
-answers={'Romanian':'Bună ziua, poți veni mâine?','Catalan':'Demà no puc venir, ho sento molt.','English':'I cannot come tomorrow, sorry.'}
+answers={'Romanian':'Bună ziua, mâine nu pot veni, îmi pare rău.','Catalan':'Demà no puc venir, ho sento molt.','English':'I cannot come tomorrow, sorry.'}
 class Server(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
     def reply(self,body):self.send_response(200);self.end_headers();self.wfile.write(body)
@@ -40,7 +40,7 @@ conn=http.client.HTTPConnection
 E.http.client.HTTPConnection=lambda h,p,**kw:conn('127.0.0.1',server.server_port,**kw)
 E.ROOT.mkdir(parents=True,exist_ok=True)
 E.ROUTES.write_text(json.dumps({'Catalan':['qwen3:8b'],'English':list(E.MODELS.values()),'Spanish':list(E.MODELS.values())}))
-app=L.QApplication([]);w=L.Window();w.show()
+app=L.QApplication([]);w=L.Window();w.flags['correct'].setChecked(False);w.cfg['correct']=False;w.show()
 def pump(seconds):
     end=time.time()+seconds
     while time.time()<end:app.processEvents();time.sleep(.01)

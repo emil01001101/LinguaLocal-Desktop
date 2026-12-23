@@ -34,7 +34,7 @@ server=ThreadingHTTPServer(('127.0.0.1',0),Server)
 threading.Thread(target=server.serve_forever,daemon=True).start()
 conn=http.client.HTTPConnection
 E.http.client.HTTPConnection=lambda host,port,**kw:conn('127.0.0.1',server.server_port,**kw)
-app=L.QApplication([]);w=L.Window();w.show();app.processEvents()
+app=L.QApplication([]);w=L.Window();w.flags['correct'].setChecked(False);w.cfg['correct']=False;w.show();app.processEvents()
 def run(action):
     E.memory.clear()
     w.start(action)
@@ -64,7 +64,7 @@ for poor in ['¡Hola David, hoy no puedo, quizás mañana tengo ganas.', 'Bueno 
 w.src.setPlainText('Trimite-mi documentele până vineri, te rog.');w.model.setCurrentIndex(1);w.tone.setCurrentText('Formal');responses.extend(['Envíame el informe, por favor.']*2);reject();responses.extend(['cut',formal]);run('write')
 assert w.out.toPlainText()==formal and 'usted' in prompt(calls[-1])
 w.src.setPlainText(src)
-for target,example in zip(L.LANG,['Buenos días, me gustaría hablar contigo.','I cannot come today.','I cannot come today.','Demà potser em vindrà de gust.','Astăzi nu pot veni.','Salut, David, astăzi nu pot.']):
+for target,example in zip(L.LANG,['Hola, David. Hoy no puedo.','I cannot come today.','I cannot come today.','Avui no puc, potser demà.','Astăzi nu pot veni.','Salut, David, astăzi nu pot.']):
     w.target.setCurrentText(target);responses.append(example);run('write');assert w.out.toPlainText()==example
 for tone in L.TONES:
     w.tone.setCurrentText(tone);w.target.setCurrentIndex(0);run('write');assert E.STYLES[tone] in prompt(calls[-1])
@@ -167,7 +167,7 @@ E.shutdown()
 assert loaded=={'other'}
 loaded.clear()
 E.closing.clear()
-w=L.Window();w.show();w.src.setPlainText(src)
+w=L.Window();w.flags['correct'].setChecked(False);w.cfg['correct']=False;w.show();w.src.setPlainText(src)
 slow=threading.Event()
 original=E.raw
 def delayed(path,*a,**kw):

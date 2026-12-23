@@ -13,6 +13,9 @@ docs/                       Documentation
 
 ## Running the checks
 
+Most checks turn the correction step off to test one feature at a time. `check_pipeline.py`
+tests it with it on.
+
 The checks need no models, GPU or Windows. They start an HTTP server that imitates the
 Ollama API and drive the real window off-screen.
 
@@ -27,6 +30,7 @@ are expected: some checks feed deliberately wrong translations to the test routi
 
 | File | Covers |
 |---|---|
+| `check_pipeline.py` | Detect → correct → translate, the correction guard, negation and question checks, greetings |
 | `check_release.py` | Deadline vs "until", the fixed prompt, progress reporting, labels |
 | `check_accuracy.py` | Numbers, currencies, links, false rejections, damaged files, Stop, unsure language detection |
 | `check_performance.py` | Preloading, prompt priming, result reuse, one model per conversation, abortable loads, the context budget |

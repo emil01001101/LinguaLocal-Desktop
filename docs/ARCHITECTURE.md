@@ -20,6 +20,8 @@ UI thread                    worker thread                          Ollama (127.
 start(kind) ── job id ──▶   bind(cancel, progress)
                              connect()  (start "ollama serve" if needed)
                              choose(model, target) ── routing file
+                             source_language()  step 1 (Lingua)
+                             correct()  step 2 ── own LRU (100) ── check_correction()
                              cached(...) ── in-memory LRU (50)
                                compose()
                                  instructions()  fixed system prompt
@@ -44,6 +46,27 @@ Every UI update carries the job id. Results from a stopped or replaced job are i
 - **Keep-alive.** Normal requests keep the model loaded for 30 minutes. Tests and the benchmark unload it.
 - **Exit.** `shutdown()` unloads both Qwen3 models and stops an Ollama server only if this
   session started it and no other model is loaded.
+
+## Correction step
+
+`correct(model, text, lang)` asks the model to proofread the original in its own language,
+with a JSON schema `{"corrected": "..."}` and its own fixed system prompt per language.
+`check_correction()` accepts the result only if:
+
+- links, e-mail addresses, numbers and weekdays are unchanged;
+- the core negators (*nu*, *no*, *not*) are unchanged and the text is still negative or still
+  positive (negative concord such as *nu e nicio problemă* is allowed);
+- the number of question marks is unchanged;
+- the text is still in the same language;
+- the normalized text is at least 60% similar to the original (`difflib`).
+
+Otherwise the original is used and a warning is added. Corrections are cached in memory by
+(model, text, language). *Same language* targets skip the step, because the rewrite is already a correction.
+The setup tests (`validate()`) call `compose()` directly, so they measure translation only.
+
+Note on caching: with one server slot (`OLLAMA_NUM_PARALLEL=1`), the proofreading and
+translation prompts replace each other in Ollama's prompt cache, so each step reads its
+instructions again. The status bar timing shows this cost.
 
 ## Prompt design and caching
 
@@ -90,11 +113,13 @@ event, so a queued job can also be stopped.
    with a month name. A mismatch is a warning: the request is retried and, if the warning
    remains, the result is shown with VERIFY.
 4. *Same language*: the language must not change, and neither may the weekdays.
-5. Weekdays (including recurring forms such as *vinerea* and *Fridays*), Catalan morning and
+5. Meaning: a negative source must stay negative (lexicons per language), statement vs
+   question (polite requests excepted), added emojis, output much longer than the source.
+6. Weekdays (including recurring forms such as *vinerea* and *Fridays*), Catalan morning and
    negation, English "by" vs "on", Spanish "para el", and deadlines turned into "until".
-6. Output language with the Lingua detector, restricted to Spanish, English, Catalan and
+7. Output language with the Lingua detector, restricted to Spanish, English, Catalan and
    Romanian. Texts of 3 words or fewer that remain ambiguous pass with a warning.
-7. Spanish punctuation, greeting and register rules.
+8. Spanish punctuation, greeting and register rules.
 
 `compose()` keeps the best candidate across the two attempts: the one with the fewest warnings.
 

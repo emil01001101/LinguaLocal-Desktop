@@ -12,8 +12,13 @@ and answering them well, starting from Romanian.
 - **Incoming & reply**: paste a received message, read it in Romanian, write what you want
   to say in Romanian, and get a ready-to-send reply in the sender's language. You can also
   check the reply by translating it back into Romanian.
+- **Three-step pipeline**: (1) the language of the original is detected, (2) the original is
+  corrected in its own language (spelling, diacritics, grammar) without changing its meaning,
+  (3) only then is it translated. Informal or misspelled text such as *buna dimineataa, azi nu
+  venim la cafea ca e prea frig* is translated from its corrected form, which you can see.
 - **Checks before display**: every result passes deterministic checks for language,
-  weekdays, deadlines, numbers, currencies, links and e-mail addresses. A doubtful result is
+  negation, statement vs question, weekdays, deadlines, numbers, currencies, links,
+  e-mail addresses, added emojis and invented content. A doubtful result is
   retried once. If it is still doubtful, it is shown with a **VERIFY** warning and is never
   copied automatically.
 - **Saved texts**: favorites, plus an optional history of the last 20 results.
