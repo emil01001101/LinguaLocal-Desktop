@@ -43,3 +43,17 @@ assert w.tabs.tabText(1)=='Incoming && reply'   # shows as "Incoming & reply"
 assert 'RC' not in w.windowTitle() and '5.2' in w.windowTitle()
 w.close()
 print('PASS: window title and tab label')
+
+# Reported on a new PC: setup stopped because another program's model was loaded in Ollama.
+loaded={'gemma3:4b','qwen3:4b'};unloaded=[]
+real_active,real_raw=E.active,E.raw
+E.active=lambda:set(loaded)
+def raw(path,body=None,*a,**k):unloaded.append(body['model']);loaded.discard(body['model']);return {}
+E.raw=raw
+try:E.free_memory(lambda q:'n');raise AssertionError('unloaded without consent')
+except RuntimeError as err:assert 'gemma3:4b' in str(err)
+assert loaded=={'gemma3:4b','qwen3:4b'} and not unloaded
+E.free_memory(lambda q:'y');assert unloaded==['gemma3:4b'] and loaded=={'qwen3:4b'}
+E.free_memory(lambda q:1/0)                     # nothing foreign: no question asked
+E.active,E.raw=real_active,real_raw
+print('PASS: setup asks before unloading another program\'s model')

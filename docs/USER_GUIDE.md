@@ -195,7 +195,7 @@ fixed test messages, and the tone checks are heuristic. Review it for meaning an
 |---|---|
 | "Already running" | Look in the system tray, or wait a few seconds for the previous window to finish closing |
 | "Another LinguaLocal process is using Ollama" | Wait for the other window or the setup tests to finish |
-| "Another Ollama model is loaded" | Close the other Ollama client, or unload its model with `ollama stop <model>` |
+| "Another Ollama model is loaded: <name>" | Close the program that uses that model, or run `ollama stop <name>`. During setup you are asked whether to unload it |
 | A language shows "Blocked • see Diagnostics" | Run *Diagnostics → Test languages*. Both models failed the tests for it |
 | "Ollama not found" | Run `Install.cmd` again |
 | Setup failed | Read `install-error50.txt` and `validation-error50.txt` in `%LOCALAPPDATA%\LinguaLocal4`, then run `Install.cmd` again. Only `complete50.txt` confirms a completed setup |

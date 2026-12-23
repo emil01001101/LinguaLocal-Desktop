@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.2.1 — 2026-12-23
+
+Reported on a new PC: setup stopped at the translation tests with "Another Ollama model is
+loaded", without saying which model.
+
+- Setup names the other model and asks whether to unload it (default: no). Only that model is
+  unloaded, and only with your consent. Programs that use it load it again when needed.
+- The app's error message names the model and shows the `ollama stop` command.
+
 ## 5.2.0 — 2026-12-23
 
 - New **LinguaLocal.exe** launcher in `%LOCALAPPDATA%\LinguaLocal4`, with the app icon and

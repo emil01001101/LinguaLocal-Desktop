@@ -64,9 +64,27 @@ def shutdown():
         if owned is not None and owned.poll() is not None:owned=None
     if errors:raise RuntimeError(' '.join(errors))
 
+def foreign():
+    return active()-set(MODELS.values())
+def free_memory(ask=input,wait=60):
+    """Setup only: a model of another program blocks the tests. Ask before unloading it."""
+    others=foreign()
+    if not others:return
+    print('Ollama has another model loaded: '+', '.join(sorted(others))+'.',flush=True)
+    print('Only one model can be loaded at a time, so the tests cannot run while it stays in memory.',flush=True)
+    try:answer=ask('Unload it now? Programs using it will load it again when needed. [y/N] ').strip().lower()
+    except EOFError:answer=''
+    if answer not in ('y','yes','s','si','sí','d','da'):
+        raise RuntimeError('Another Ollama model is loaded: '+', '.join(sorted(others))+'. Close the program that uses it or run: ollama stop <model>, then retry Install.cmd.')
+    for name in others:raw('generate',dict(model=name,keep_alive=0,stream=False),timeout=60)
+    for _ in range(wait*4):
+        if not foreign():print('Unloaded.',flush=True);return
+        time.sleep(0.25)
+    raise RuntimeError('The other model is still loaded: '+', '.join(sorted(foreign()))+'. Retry Install.cmd.')
 def prepare():
     try:
         provision()
+        free_memory()
         validate()
     finally:shutdown()
 
@@ -115,7 +133,9 @@ def api(path,body=None,chunk=None,timeout=420):
         for old in others:
             if old in MODELS.values():release(old)
         if others and active()-{target}:
-            raise RuntimeError('Another Ollama model is loaded. Close the other session before continuing.')
+            names=', '.join(sorted(active()-{target}))
+            raise RuntimeError('Another Ollama model is loaded: '+names+'. Close the program that uses it, '
+                               'or free it with: ollama stop '+names.split(', ')[0])
         output=raw(path,body,chunk,timeout)
         if body.get('keep_alive')==0:release(target)
         return output
